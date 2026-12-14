@@ -1,4 +1,4 @@
-#Soil microbiome analysis
+# Soil microbiome analysis
 Using QIIME2 software and R for diversity and statistical analysis. All scripts are original.
 
 ## License & Usage
