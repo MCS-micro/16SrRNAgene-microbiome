@@ -10,7 +10,7 @@ editor_options:
 
 ```{r}
 load(file = "QACSpaper.RData")
-save.image(file = "/Users/carolinasantos/Library/CloudStorage/GoogleDrive-ewormuc@gmail.com/O meu disco/1.Members_Home/3.Carolina_Santos_2024.25/papers/2.QACS_paper/QACSpaper.RData")
+save.image(file = "/Users/path/QACSpaper.RData")
 ```
 
 ```{r}
@@ -157,7 +157,7 @@ ps_subset_ALLT <- ps_deseq_A
 #2.ALPHA-DIV #2.1.ATMAC ###T7-ATMAC
 
 ```{r}
-folder_path <- "/Users/carolinasantos/Library/CloudStorage/GoogleDrive-ewormuc@gmail.com/O meu disco/1.Members_Home/3.Carolina_Santos_2024.25/papers/2.QACS_paper/alfa_diversity"
+folder_path <- "/Users/path/alfa_diversity"
   if (!dir.exists(folder_path)) {
     dir.create(folder_path)
     cat("Folder created successfully!\n")
@@ -10604,9 +10604,9 @@ plot_treatment_timepoint(ps_Genus, "Genus")
 
 ```{r}
 #create folder path
-setwd("/Users/carolinasantos/Library/CloudStorage/GoogleDrive-ewormuc@gmail.com/O meu disco/1.Members_Home/3.Carolina_Santos_2024.25/papers/2.QACS_paper/QAC_Deseq2")
+setwd("/Users/path/QAC_Deseq2")
 
-folder_path <- "/Users/carolinasantos/Library/CloudStorage/GoogleDrive-ewormuc@gmail.com/O meu disco/1.Members_Home/3.Carolina_Santos_2024.25/papers/2.QACS_paper/QAC_Deseq2"
+folder_path <- "/Users/path/QAC_Deseq2"
   if (!dir.exists(folder_path)) {
     dir.create(folder_path)
     cat("Folder created successfully!\n")
@@ -10634,7 +10634,7 @@ resultsNames(dds)
 https://bioconductor.org/packages/devel/bioc/vignettes/phyloseq/inst/doc/phyloseq-mixture-models.html#convert-to-deseq2s-deseqdataset-class
 
 ```{r}
-setwd("/Users/carolinasantos/Library/CloudStorage/GoogleDrive-ewormuc@gmail.com/O meu disco/1.Members_Home/3.Carolina_Santos_2024.25/papers/2.QACS_paper")
+setwd("/Users/path")
 
 ps_taxa_genus <- aggregate_taxa(ps_deseq2, level = "Genus")
 sample_data(ps_taxa_genus)$Concentration <- relevel(factor(sample_data(ps_taxa_genus)$Concentration), ref = "0")
@@ -11370,7 +11370,6 @@ if (length(plot_list) > 0) {
 
 ```
 
-
 ###0vs0.001
 
 ```{r}
@@ -11912,21 +11911,6 @@ if (length(plot_list) > 0) {
   dev.off()
 }
 ```
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 #####0.01vs0.1 (reason BC) only one sig genus (rownames(mat_top) \[1\] "Lutispora"): must have n \>= 2 objects to cluster
 
@@ -12976,7 +12960,6 @@ ggsave(
 
 ```
 
-
 ###run deseq 0 VS 0.001
 
 ```{r}
@@ -13115,7 +13098,6 @@ ggsave(
 )
 
 ```
-
 
 ###run deseq 0 VS 0.01
 
@@ -13256,7 +13238,6 @@ ggsave(
 
 ```
 
-
 ###run deseq 0 VS 0.1
 
 ```{r}
@@ -13395,9 +13376,6 @@ ggsave(
 )
 
 ```
-
-
-
 
 ##6.2.3.BAC-C12
 
@@ -13789,7 +13767,6 @@ print(p_bac)
 
 ```
 
-
 #### run deseq ###0 VS 0.001
 
 ```{r}
@@ -13917,7 +13894,6 @@ ggsave(
 print(p_bac)
 
 ```
-
 
 #### run deseq ###0 VS 0.01
 
@@ -14047,8 +14023,6 @@ print(p_bac)
 
 ```
 
-
-
 #### run deseq ###0 VS 0.1
 
 ```{r}
@@ -14176,7 +14150,6 @@ ggsave(
 print(p_bac)
 
 ```
-
 
 ##6.2.4.DDAC-C10
 
@@ -14590,7 +14563,6 @@ ggsave(
 
 ```
 
-
 #### run deseq ###0 VS 0.001
 
 ```{r}
@@ -14729,9 +14701,6 @@ ggsave(
 )
 
 ```
-
-
-
 
 #### run deseq ###0 VS 0.01
 
@@ -14872,9 +14841,6 @@ ggsave(
 
 ```
 
-
-
-
 #### run deseq ###0 VS 0.1
 
 ```{r}
@@ -15013,11 +14979,6 @@ ggsave(
 )
 
 ```
-
-
-
-
-
 
 ###Panel
 

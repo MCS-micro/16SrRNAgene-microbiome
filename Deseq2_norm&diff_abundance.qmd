@@ -141,7 +141,7 @@ otu_table(ps_vst) <- OTUvst
 ps_vst
 summary(as.vector(otu_table(ps_vst)))
 
-save.image(file = "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/deseqnorm.RData")
+save.image(file = "/Users/path/deseqnorm.RData")
 
 
 
@@ -182,14 +182,14 @@ ggplot() +
 #create folder path
 folder_path <- getwd()
 
-folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/Deseq2"
+folder_path <- "/Users/path/Deseq2"
   if (!dir.exists(folder_path)) {
     dir.create(folder_path)
     cat("Folder created successfully!\n")
   } else {
     cat("Folder already exists!\n")
   }
-folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/Deseq2/DDAC"
+folder_path <- "/Users/path/Deseq2/DDAC"
   if (!dir.exists(folder_path)) {
     dir.create(folder_path)
     cat("Folder created successfully!\n")
@@ -255,14 +255,14 @@ https://bioconductor.org/packages/devel/bioc/vignettes/phyloseq/inst/doc/phylose
 
 folder_path <- getwd()
 
-folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/Deseq2"
+folder_path <- "/Users/path/Deseq2"
   if (!dir.exists(folder_path)) {
     dir.create(folder_path)
     cat("Folder created successfully!\n")
   } else {
     cat("Folder already exists!\n")
   }
-folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/Deseq2/ATMAC"
+folder_path <- "/Users/path/Deseq2/ATMAC"
   if (!dir.exists(folder_path)) {
     dir.create(folder_path)
     cat("Folder created successfully!\n")
@@ -423,7 +423,7 @@ ggsave(file_path, plot = vulc1, width = 12, height = 12, dpi = 300)
 #Clean Top 30 heatmap
 ```{r}
 
-folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/taxonomy_plots"
+folder_path <- "/Users/path/taxonomy_plots"
   if (!dir.exists(folder_path)) {
     dir.create(folder_path)
     cat("Folder created successfully!\n")
@@ -432,7 +432,7 @@ folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Sy
   }
 
 #create a directory named "taxonomy_plots" in the current working directory:
-folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/taxonomy_plots/heatmap"
+folder_path <- "/Users/path/taxonomy_plots/heatmap"
   if (!dir.exists(folder_path)) {
     dir.create(folder_path)
     cat("Folder created successfully!\n")
