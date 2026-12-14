@@ -1,0 +1,279 @@
+---
+title: "Qiime2_ric_support"
+format: html
+editor: source
+---
+
+**QIIME2 Preprocessing**
+
+1.  Create folder structure
+2.  Extract all fastqc files to `raw_data` folder
+3.  Create Metadata file
+4.  Create Manifest file
+5.  Fitolab server
+6.  UC server
+
+**QIIME2 Pipeline**
+
+1.  QIIME2 import
+2.  CUTADAPT
+3.  DADA2
+4.  Taxonomy anotation
+5.  Phylogenetic tree
+
+```{bash}
+clear
+```
+
+# 1. Create folder structure
+
+```{bash}
+# Set the project name
+project_name="Syberac_Carolina_16S" # e.g. "Cultivar"
+
+# Define the bassh e directory using the project name
+base_dir="$project_name"
+
+# List of directories to create
+directories=(
+    "$base_dir/data/original_data"
+    "$base_dir/data/raw_data"
+    "$base_dir/data/qiime2_inputs"
+    "$base_dir/data/qiime2_outputs/import"
+    "$base_dir/data/qiime2_outputs/cutadapt"
+    "$base_dir/data/qiime2_outputs/dada2"
+    "$base_dir/data/qiime2_outputs/taxonomy_annotation"
+    "$base_dir/data/qiime2_outputs/phylogenetic_tree"
+    "$base_dir/data/metadata"
+    "$base_dir/data/fastqc"
+    "$base_dir/data/bduck"
+    "$base_dir/qiime2_reports"
+    "$base_dir/scripts"
+    "$base_dir/results"
+    "$base_dir/documentation"
+)
+
+# Create the folder structure
+for dir in "${directories[@]}"; do
+    mkdir -p "$dir"
+done
+
+# Create README.txt in each folder
+touch "$base_dir/README.txt"
+touch "$base_dir/data/README.txt"
+touch "$base_dir/data/original_data/README.txt"
+touch "$base_dir/data/raw_data/README.txt"
+touch "$base_dir/data/qiime2_inputs/README.txt"
+touch "$base_dir/data/qiime2_outputs/README.txt"
+touch "$base_dir/data/qiime2_outputs/import/README.txt"
+touch "$base_dir/data/qiime2_outputs/cutadapt/README.txt"
+touch "$base_dir/data/qiime2_outputs/dada2/README.txt"
+touch "$base_dir/data/qiime2_outputs/taxonomy_annotation/README.txt"
+touch "$base_dir/data/qiime2_outputs/phylogenetic_tree/README.txt"
+touch "$base_dir/data/metadata/README.txt"
+touch "$base_dir/data/fastqc/README.txt"
+touch "$base_dir/data/bduck/README.txt"
+touch "$base_dir/qiime2_reports/README.txt"
+touch "$base_dir/scripts/README.txt"
+touch "$base_dir/results/README.txt"
+touch "$base_dir/documentation/README.txt"
+
+echo "Folder structure created for project: $project_name"
+
+cd "$base_dir"
+ls
+```
+
+# 2. Extract all fastqc files to `raw_data` folder
+
+```{bash}
+# go to `project_name` folder
+cd project_name
+
+# Define the source and destination directories
+source_dir="data/original_data"
+destination_dir="data/raw_data"
+
+# Count the number of folders (directories) in the source directory
+folder_count=$(find "$source_dir" -mindepth 1 -maxdepth 1 -type d | wc -l)
+echo "Number of folders in $source_dir: $folder_count"
+
+# Find all .fastq.gz files in the original_data directory and its subdirectories and move them to raw_data directory
+find "$source_dir" -type f -name "*raw*.fastq.gz" -exec mv {} "$destination_dir" \;
+echo "All .fastq.gz files have been moved to $destination_dir"
+
+# Count the number of files in the destination directory
+file_count=$(find "$destination_dir" -type f | wc -l)
+echo "Number of files in $destination_dir: $file_count"
+```
+
+# 3. Create Metadata file
+
+```{bash}
+# create an excel file with the header: sample-id	    Factor_1	    Factor_2
+#                                       q2:types	    categorical	    categorical
+# sample-id must be the same of the metadata file 
+
+# create a google sheet with that structure
+
+# in the toolbar selecte Extensões/Extensions -> Keemei -> Validate QIIME 2 metadata file and check errors (if any)
+
+# save as .tsv in project_name/data/qiime2_inputs
+
+#change name to "qiime2_metadata.tsv"
+```
+
+# 4. Create Manifest file
+
+```{bash}
+
+#list all fastqc.gz files of the folder
+dir /b /s > filelist.txt 
+
+#list all fastqc.gz files of the folder with corresponding full path
+find "$(pwd)" -type f > filelist.txt
+
+# create an excel file with the header: sample-id	forward-absolute-filepath	reverse-absolute-filepath
+# sample-id must be the same of the metadata file
+
+# save as .txt in project_name/data/qiime2_inputs with the name "qiime2_manifest_file.txt"
+```
+
+
+
+# Activate Qiime2 conda environment
+
+```{bash}
+conda info --envs
+conda activate qiime2-amplicon-2024.2
+conda deactivate
+
+conda create --name <env_name> python=3.9
+
+
+```
+
+### Install FastQC
+
+```{bash}
+# select the conda environement that we are currently working - (qiime2-amplicon-2024.2)
+conda install -c bioconda fastqc
+
+#check if FastQC is installed in that environemnt
+which fastqc
+```
+
+# 6. BBduk
+
+```{bash}
+#install BBduk in my conda environement
+conda install -c bioconda bbmap
+
+#create the fast file with primers and adapters in visual studio code
+
+#>V3-V4_Forward_Primer
+#CCTACGGGNGGCWGCAG
+#>V3-V4_Reverse_Primer
+#GACTACHVGGGTATCTAATCC
+#>Illumina_Adapter1
+#AGATCGGAAGAGCACACGTCTGAACTCCAGTCAC
+#>Illumina_Adapter2
+#AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT
+
+#save as primers_and_tags.fasta in directory 'qiime2_cataa_queijos/data/bbduk'
+
+#check your sequences for the presence of these primers and tags.
+bbduk.sh in=sequences.fastq ref=primers_and_tags.fasta k=19 hdist=1 stats=primer_tag_hits.txt
+
+#If you find these sequences in your data, you can trim them using BBduk
+bbduk.sh in=sequences.fastq out=trimmed_sequences.fastq ref=primers_and_tags.fasta ktrim=r k=19 mink=11 hdist=1 tpe tbo
+
+
+
+```
+
+# 7. Cutadapt
+
+```{bash}
+conda install -c bioconda cutadapt
+
+# Define the primer sequences
+FORWARD_PRIMER="CCTACGGGNGGCWGCAG"  #V3 341F
+#FORWARD_PRIMER="GTGCCAGCMGCCGCGGTAA"  #V4 515F
+REVERSE_PRIMER="GACTACHVGGGTWTCTAATCC" #V4 806R
+
+# Input and output directories
+INPUT_DIR="/raw_data"
+OUTPUT_DIR="/cutadapt"
+
+# Create the output directory if it doesn't exist
+mkdir -p $OUTPUT_DIR
+
+# Loop through each pair of files in the input directory
+for forward_read in ${INPUT_DIR}/*_R1_001.fastq.gz; do
+    # Define the corresponding reverse read file
+    reverse_read="${forward_read/_R1_001.fastq.gz/_R2_001.fastq.gz}"
+
+    # Extract the base name of the file (e.g., sample_A_R1_001.fastq.gz -> sample_A)
+    base_name=$(basename $forward_read _R1_001.fastq.gz)
+
+    # Define output file names
+    trimmed_forward_read="${OUTPUT_DIR}/${base_name}_trim_R1_001.fastq.gz"
+    trimmed_reverse_read="${OUTPUT_DIR}/${base_name}_trim_R2_001.fastq.gz"
+
+    # Run Cutadapt for paired-end reads and save the summary
+    cutadapt -g $FORWARD_PRIMER -G $REVERSE_PRIMER \
+        --match-adapter-wildcards \
+        -o $trimmed_forward_read -p $trimmed_reverse_read \
+        $forward_read $reverse_read > "${OUTPUT_DIR}/${base_name}_summary.txt"
+
+    echo "Finished processing $base_name"
+done
+
+echo "All files processed."
+
+
+cat A1/summary_A1.txt
+
+echo "All folders processed."
+```
+
+# 5. UC server
+
+# 5.1 Docker
+
+```{bash}
+#check if docker is active
+docker --version #e.g. Docker version 26.1.4, build 5650f9b
+
+#In a terminal with Docker activated, run:
+# to download image
+docker pull quay.io/qiime2/amplicon:2024.5 # plus eworm password
+
+#go to /data directory, it will be our mounted directory
+cd "$project_name"/qiime2/data
+
+#to run a container named "qiime2_container_Luan_16S"
+docker run -t -i -v $(pwd):/data --name qiime2_container quay.io/qiime2/amplicon:2024.5 /bin/bash
+
+#exit a container -> stops all the processes inside
+exit
+
+#List all running containers:
+docker ps
+
+#List stopped containers:
+docker ps -a
+
+#Stop the container: (stop engine)
+docker stop qiime2_container
+
+# Start the container again: (start engine)
+docker start qiime2_container
+
+#Enter the container (to interact with it):
+docker exec -it qiime2_container /bin/bash
+
+# Remove container
+docker rm qiime2_container
+```

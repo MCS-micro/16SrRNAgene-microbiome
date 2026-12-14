@@ -1,0 +1,428 @@
+---
+title: "Beta_diversity"
+format: html
+editor: visual
+---
+
+# Beta_diversity
+
+## Install packages
+
+```{r}
+install.packages("openxlsx")
+install.packages("ggplot2")
+install.packages("vegan")
+```
+
+## Load packages
+
+```{r}
+library(openxlsx)
+library(ggplot2)
+library(phyloseq)
+library(vegan)
+```
+
+## Load data
+
+```{r}
+# load data in the working directory
+load("deseqnorm.RData")
+save.image(file = "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/deseqnorm.RData")
+```
+
+## Define folder_path
+
+```{r}
+  #create a directory named "alfa_diversity" in the current working directory:
+folder_path <- "beta_diversity"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+#create a directory named "alfa_diversity" in the current working directory:
+folder_path <- "beta_diversity/ATMAC" #change subdirectories accordingly 
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+```
+
+## Define my ps object
+
+```{r}
+ps_beta <-ps_subset_AB #change subsets ps_subset_AB ps_subset_BB ps_subset_DB
+
+#Pipeline: run Beta diversity(function) < run function: PCOA bray-curtis < permanova (checked betadispersion, so need to run ANOSIM) < ANOSIM
+```
+
+## Beta_diversity (function)
+
+# 
+
+```{r}
+metadata <- sample_data(ps_beta)
+metadata$Samples <- rownames(metadata)
+factors_list <- colnames(metadata)
+metadata$Timepoint <- factor(metadata$Timepoint, levels = c("7", "14", "28"))
+sample_data(ps_beta) <- metadata
+#factors_list <- colnames(metadata)
+factors_list <- factors_list[factors_list != "Samples"]
+factors_list
+
+### Create function
+
+# define function
+ord_function <- function(pyloseq_object, method, distance, factor) {
+  
+  # Construct the names for the resulting objects based on method and distance
+  ord_name <- paste0("ord_", method, "_", distance)
+  plot_ord_name <- paste0("plot_ord_", method, "_", distance)
+  
+  # Do an ordination
+  #assign(ord_name, ordinate(pyloseq_object, method=method, distance=distance))
+  ord_result <- ordinate(pyloseq_object, method = method, distance = distance)
+  # Extract sample metadata
+  sample_metadata <- sample_data(pyloseq_object)
+  sample_metadata$Samples <- rownames(sample_metadata)
+  labels <- sample_metadata$Samples
+  
+  # Create the ordination plot
+#  assign(plot_ord_name, plot_ordination(pyloseq_object, get(ord_name), color=factor, title=paste0(distance, " ", toupper(method))) + stat_ellipse(geom = "polygon", type="t", alpha=0.1) + theme_classic()) + geom_text(aes(label = labels), vjust = 1.5, hjust = 1.5, size = 3) # Add point labels
+
+  # Create the ordination plot
+  #plot_ord <- plot_ordination(pyloseq_object, ord_result, color = factor, title = paste0(distance, " ", toupper(method))) + 
+    #stat_ellipse(geom = "polygon", type = "t", alpha = 0.1) + 
+    #theme_classic() + 
+    #geom_text(aes(label = labels), vjust = 1.5, hjust = 1.5, size = 3) # Add point labels
+  plot_ord <- plot_ordination(pyloseq_object, ord_result, color = factor, shape = "Timepoint",
+                              title = paste0(distance, " ", toupper(method))) + 
+    stat_ellipse(aes(group = !!sym(factor), fill = !!sym(factor)), 
+                 geom = "polygon", type = "t", alpha = 0.2, show.legend = FALSE) +
+    geom_point(size = 3) +
+    theme_classic() + 
+    geom_text(aes(label = labels), vjust = 1.5, hjust = 1.5, size = 3, show.legend = FALSE) +
+    labs(color = factor, shape = "Timepoint", fill = factor)
+  # Assign the plot and ordination results to the environment
+  assign(ord_name, ord_result, envir = .GlobalEnv)
+  assign(plot_ord_name, plot_ord, envir = .GlobalEnv)
+  
+  # Specify the path to the new file inside the folder
+  plot_path <- file.path(folder_path, paste0("beta_diversity_plot100_", method, "_", distance, "_", factor, ".png"))
+  
+  # Save the plot to a file
+  ggsave(filename = plot_path, plot = get(plot_ord_name), width = 10, height = 6, dpi = 300)  
+  return(list(ord = get(ord_name), plot_ord = get(plot_ord_name)))
+}  
+```
+
+### Run function
+
+```{r}
+#Run function
+# Creat a vector list with factors
+#metadata$Samples <- rownames(metadata)
+#sample_data(ps_beta) <- metadata
+#factors_list <- colnames(metadata)
+#factors_list <- factors_list[factors_list != "Samples"]
+#factors_list
+
+#available distances:
+  #"bray" - bray curtis
+  #"jaccard"
+  #"unifrac" and "wunifrac"
+  #"euclidean"
+  #...
+#For the complete list of currently supported options/arguments to the method parameter, type: distanceMethodList 
+    
+#Currently supported method options are: c("DCA", "CCA", "RDA", "CAP", "DPCoA", "NMDS", "MDS", "PCoA") -> https://rdrr.io/bioc/phyloseq/man/ordinate.html
+#NMDS
+#bray
+  # Transform data to proportions
+ps_prop <- transform_sample_counts(ps_beta, function(otu) otu/sum(otu))
+for (factor in factors_list) {
+ord_function(ps_prop, "NMDS", "bray", factor)
+}
+#PCoA
+#bray
+ps_prop <- transform_sample_counts(ps_beta, function(otu) otu/sum(otu))
+for (factor in factors_list) {
+ord_function(ps_prop, "PCoA", "bray", factor)
+}
+#NMDS
+#unifraq
+for (factor in factors_list) {
+ord_function(ps_beta, "NMDS", "unifrac", factor)
+}
+#PCoA
+#unifraq
+for (factor in factors_list) {
+ord_function(ps_beta, "PCoA", "unifrac", factor)
+}
+
+```
+
+## Beta-diversity (manualy)
+
+```{r}
+# Transform data to proportions (as appropriate for Bray-Curtis and other distances)
+#ps_prop <- transform_sample_counts(ps_beta, function(otu) otu/sum(otu))
+
+# Extract sample metadata
+sample_metadata <- sample_data(ps_beta)
+
+#sample_metadata$Samples <- rownames(sample_metadata) #if needed 
+
+labels <- sample_metadata$Samples
+#             Location          Coordenates Orchard Sample Group2 Material Tree_species Monilinia_fruticula
+
+#PCoA or NMDS, bray or unifrac
+ord_result <- ordinate(ps_beta, method="PCoA", distance="unifrac") #if distance bray curtis use ps_prop
+
+# Define custom colors and new legend labels
+custom_colors <- c("Positive" = "#ff7f0e", "Negative" = "#2ca02c")  # Replace with your desired levels and colors
+new_labels <- c("Positive" = "Detected", "Negative" = "Not detected")  # Replace with your desired labels if needed
+
+plot1 <- plot_ordination(ps_beta, ord_result, color = "Treatment", title = "PCoA unifrac") + 
+  stat_ellipse(geom = "polygon", type = "t", alpha = 0.1) +
+  theme_classic() + 
+  geom_text(aes(label = labels), vjust = 1.5, hjust = 1.5, size = 4, show.legend = FALSE) +  # Ensure this does not appear in the legend
+  xlim(-0.6, NA) +
+  scale_color_manual(values = custom_colors, labels = new_labels) +
+  labs(color = "Treatment") +
+  guides(color = guide_legend(override.aes = list(shape = 16, size = 3)))  # Customize the legend shape and size
+
+plot1
+
+ggsave(filename = paste0(folder_path, "/PCoA_unifraq.png"), plot = plot1, width = 8, height = 6, units = "in", dpi = 300)
+
+```
+
+##PLOT CONCENTRATION VS TIMEPOINT (facet)
+
+```{r}
+
+ custom_colors <- c(
++     "0" = "#E69F00",   # Orange
++     "0.001" = "#56B4E9", # Light Blue
++     "0.01" = "#009E73",  # Green
++     "0.1" = "#F0E442",   # Yellow
++     "1" = "#0072B2",    # Dark Blue
++     "100" = "#D55E00"    # Vermillion # Corrected to "100" based on your levels() output
++ )
+> new_labels <- c(
++     "0" = "0",
++     "0.001" = "0.001",
++     "0.01" = "0.01",
++     "0.1" = "0.1",
++     "1" = "1",
++     "100" = "100" # Corrected to "100" based on your levels() output
++ )
+> plot1 <- plot_ordination(ps_beta, ord_result, color = "Concentration", title = "PCoA Bray-Curtis") +
++     # Add ellipses for each Concentration group, filled by Concentration
++     stat_ellipse(aes(fill = Concentration), geom = "polygon", type = "t", alpha = 0.15) + # Reduced alpha for better point visibility
++     # Add individual points, colored by Concentration
++     geom_point(aes(color = Concentration), size = 3, alpha = 0.8) + # Increased point size for visibility
++     # Apply a clean, classic theme
++     theme_classic(base_size = 14) +
++     # Customize theme elements for publication quality
++     theme(
++         plot.title = element_text(size = 18, face = "bold", hjust = 0.5),
++         plot.subtitle = element_text(size = 14, hjust = 0.5, color = "gray30"),
++         axis.title = element_text(size = 14, face = "bold"),
++         axis.text = element_text(size = 12, color = "black"),
++         legend.position = "right", # Place legend on the right
++         legend.title = element_text(size = 12, face = "bold"),
++         legend.text = element_text(size = 11),
++         strip.text = element_text(size = 14, face = "bold"), # Facet labels (Timepoint)
++         strip.background = element_rect(fill = "gray90", color = "black"), # Background for facet labels
++         panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8) # Add a border around each facet
++     ) +
++     # Apply manual colors for points
++     scale_color_manual(values = custom_colors, labels = new_labels) +
++     # Apply manual colors for ellipse fills
++     scale_fill_manual(values = custom_colors, labels = new_labels) +
++     # Customize legend titles
++     labs(color = "Concentration", fill = "Concentration",
++          subtitle = "Community Composition by Concentration, faceted by Timepoint") +
++     # Adjust legend appearance for points
++     guides(color = guide_legend(override.aes = list(shape = 16, size = 4, alpha = 1))) +
++     # Facet the plot by Timepoint
++     facet_wrap(~ Timepoint, ncol = 2) # Adjust ncol as needed for layout
+> 
+> # Print the plot
+> print(plot1)
+
+file_name <- "PCoA_Bray_conc_vs_timepoint.png"  # Choose file name and extension
+
+# Full path
+full_path <- file.path(folder_path, file_name)
+
+# Save the plot
+ggsave(filename = full_path, plot = plot1, width = 8, height = 6, dpi = 300)
+
+
+
+```
+
+## Permanova
+
+### Load libraries
+
+```{r}
+#Load Libraries
+library(vegan)
+library(RColorBrewer)
+```
+
+### Covert to vegan
+
+```{r}
+#### Vegan Function to Convert Phyloseq into Something Vegan can call directly
+vegan_otu <- function(physeq) {
+  OTU <- otu_table(physeq)
+  if (taxa_are_rows(OTU)) {
+    OTU <- t(OTU)
+  }
+  return(as(OTU, "matrix"))
+}
+        
+#Convert OTU table to abundance matrix
+vegan_otu <- vegan_otu(ps_beta)
+#Convert Sample Data to     
+vegan_data <- as(sample_data(ps_beta),"data.frame")
+
+# Calculate Bray-Curtis distance
+dist_bray <- vegdist(vegan_otu, method = "bray")
+
+# Betadisper from vegan package
+# Test beta dispersion (homogeneity of dispersions)
+bd_bray <- betadisper(dist_bray, vegan_data$Treatment)
+
+
+# ANOVA to test for significance of dispersion differences
+betadisp_anova <- anova(bd_bray)
+
+# Permutation test (more robust)
+betdisp_permutation <- permutest(bd_bray, permutations = 999)
+
+# Optional: Visualize
+plot(bd_bray)
+boxplot(bd_bray)
+#save
+write.csv(as.data.frame(betadisp_anova), file = "BetaDispersion_ANOVA.csv")
+write.csv(as.data.frame(betdisp_permutation$tab), file = "BetaDispersion_perm.csv")
+
+```
+
+## Run permanova
+
+```{r}
+#to use bray distance
+adonis_brayT <-adonis2 (vegan_otu ~ factor(Treatment),data = vegan_data, permutations=10000,method="bray") 
+print(adonis_brayT)
+
+adonis_brayTime<-adonis2 (vegan_otu ~ factor(Timepoint),data = vegan_data, permutations=10000,method="bray")
+print(adonis_brayTime)
+
+adonis_brayC <-adonis2 (vegan_otu ~ factor(Concentration),data = vegan_data, permutations=10000,method="bray")
+print(adonis_brayC)
+
+adonis_brayP <-adonis2 (vegan_otu ~ factor(Plate),data = vegan_data, permutations=10000,method="bray")
+print(adonis_brayP)
+# add more variables if need e.g. factor(TREATMENT) + vegetation ,data=vegan_data
+
+# Save the output to a text file
+capture.output(print(adonis_brayT),print(adonis_brayTime),print(adonis_brayC),print(adonis_brayP), file = paste0(folder_path, "/Adonis_Bray_Results_treatment.txt"))
+
+#to use unifrac distance
+unifrac <- phyloseq::distance(ps_beta, method = "unifrac", weighted = FALSE)
+unifrac
+adonis_unifracT <- adonis2(unifrac ~ factor(Treatment), data = vegan_data, permutations = 10000) 
+print(adonis_unifracT)
+
+#adonis_unifracC <- adonis2(unifrac ~ factor(Canopy.NonNoCanopy), data = vegan_data, permutations = 10000)
+#print(adonis_unifracC)
+
+# Save the output to a text file
+capture.output(print(adonis_unifracT),print(adonis_unifracT), file = paste0(folder_path, "/Adonis_Unifrac_Results.txt"))
+
+#Canopy and Mixture are highly significant but not the Effect
+```
+
+### ANOSIM
+
+####Manually
+
+```{r}
+dist_bray <- vegdist(vegan_otu, method = "bray")
+#manually by factor
+anosim_result <- anosim(dist_bray, grouping = vegan_data$Timepoint, permutations = 9999)
+print(anosim_result)
+
+#Timepoint sublevels
+# Convert distance object to a matrix for subsetting
+dist_bray_mat <- as.matrix(dist_bray)
+
+# Get the factor levels
+levels_time <- levels(vegan_data$Timepoint)
+
+# Create empty data frame for results
+pairwise_results <- data.frame()
+
+# Loop over all pairs of Timepoints
+for (i in 1:(length(levels_time) - 1)) {
+  for (j in (i + 1):length(levels_time)) {
+    subset_idx <- vegan_data$Timepoint %in% c(levels_time[i], levels_time[j])
+    
+    # Subset the distance matrix and grouping vector
+    ano <- anosim(dist_bray_mat[subset_idx, subset_idx],
+                  grouping = vegan_data$Timepoint[subset_idx],
+                  permutations = 9999)
+    
+    # Save the results
+    pairwise_results <- rbind(pairwise_results,
+      data.frame(Group1 = levels_time[i],
+                 Group2 = levels_time[j],
+                 R = ano$statistic,
+                 p = ano$signif))
+  }
+}
+
+# Show the table of pairwise comparisons
+print(pairwise_results)
+
+
+pairwise_results$p_adj <- p.adjust(pairwise_results$p, method = "fdr")
+pairwise_results
+#save
+write.table(pairwise_results, "pairwise_anosim_resultsATMAC-timepoint.txt", sep = "\t", row.names = FALSE, quote = FALSE)
+
+```
+
+####Function
+
+```{r}
+for (factor in factors_list) {
+  grouping <- vegan_data[[factor]]
+  anosim_result <- anosim(dist_bray, grouping = grouping, permutations = 9999)
+  
+  # Save results
+  summary_df <- data.frame(
+    Factor = factor,
+    R_statistic = anosim_result$statistic,
+    p_value = anosim_result$signif
+  )
+  
+  write.csv(summary_df, file = paste0("ANOSIM_results100_", factor, ".csv"), row.names = FALSE)
+  
+  print(paste("ANOSIM done for", factor))
+}
+
+```

@@ -1,0 +1,269 @@
+---
+title: "Carolina_16S"
+format: html
+---
+#docker - Initiate
+
+```{bash}
+docker start qiime2_container_Syberac
+docker exec -it qiime2_container_Syberac/bin/bash
+#(qiime2-amplicon-2024.5) root@fedd78cc6fa0:/data# 
+```
+# Docker - more
+
+```{bash}
+#check if docker is active
+#docker --version #e.g. Docker version 26.1.4, build 5650f9b
+#check docker images
+#docker images
+# remove old image if neededd
+#docker rmi quay.io/qiime2/amplicon:2024.5
+# check latest image available
+#https://docs.qiime2.org/2024.10/install/virtual/docker/
+# if needed pull latest qiime2 image
+#docker pull quay.io/qiime2/amplicon:2024.10 #docker pull quay.io/qiime2/<distribution>:2024.10 - select amplicon as the distribution if using metabarcoding
+#go to /data directory, it will be our mounted directory
+#cd "Cultivar_16s" #$project_name
+# check stopped containers
+#docker ps -a
+#to run a container named "qiime2_container_16s"
+#docker run -t -i -v $(pwd):/Cultivar_16s --name qiime2_container_16s quay.io/qiime2/amplicon:2024.10 /bin/bash
+#List all running containers:
+#docker ps
+#Exit a Docker container while leaving it running
+#Press Ctrl + P followed by Ctrl + Q
+#Stop the container: (stop engine)
+#docker stop qiime2_container_16s
+# Start the container again: (start engine)
+#docker start qiime2_container_16s
+#Enter the container (to interact with it):
+#docker attach qiime2_container_16s
+#exit a container -> stops all the processes inside
+#exit
+# Remove container
+#docker rm qiime2_container_16s
+```
+
+# Run fastQC on raw sequences - creates a html reports
+
+```{bash}
+#check if FastQC is installed in that environemnt
+which fastqc
+
+#if needed instal FastQC
+conda install -c bioconda fastqc
+
+#go to raw_data directory 
+cd /SUSTERRA_Carolina/data/cutadapt
+
+#count the number of raw files
+ls -1 *.fastq.gz | wc -l
+
+# Run FastQC on all FASTQ files
+fastqc *.fastq.gz     
+
+# Move all FastQC output files to the 'fastqc' directory or "fastqc_cutadapt"
+mv *.html *.zip ../fastqc/ 
+
+#count the number of resulting specifc files
+cd fastqc
+ls -1 *.fastq.gz | wc -l
+ls -1 *_fastqc.html | wc -l
+ls -1 *_fastqc.zip | wc -l
+
+```
+
+# Import data
+
+input file: qiime2_manifest_syberac.txt
+
+```{bash}
+#go to data\ folder
+
+time qiime tools import \
+--type "SampleData[PairedEndSequencesWithQuality]" \
+--input-path qiime2_inputs/qiime2_manifest_syberac.txt \
+--output-path qiime2_outputs/import/sequences.qza \
+--input-format PairedEndFastqManifestPhred33V2
+```
+
+```{bash}
+qiime demux summarize \
+--i-data qiime2_outputs/import/sequences.qza \
+--o-visualization qiime2_outputs/import/sequences.qzv
+```
+
+output files: sequences.qza and sequences.qzv
+
+# Run Cutadapt
+https://docs.qiime2.org/2024.5/plugins/available/cutadapt/trim-paired/
+
+V4 region - primer set 515F-Y (5’ -GTG YCA GCM GCC GCG GTA-3’) and 806R (5’-GGACTACHVHHHTWTCTAAT-3’)
+ GTG CCA GCM GCC GCG GTA A
+ GTG YCA GCM GCC GCG GTA A
+input file: sequences.qza
+```{bash}
+# Primer trimming rule:
+# - Use --p-front-f and --p-front-r if the primers are expected to start exactly at the beginning of the reads, with no extra bases.
+# - Use --p-adapter-f and --p-adapter-r if there might be extra bases or slight variations before the primers in the reads.
+
+time qiime cutadapt trim-paired \
+--i-demultiplexed-sequences qiime2_outputs/import/sequences.qza \
+--p-cores 40 \
+--p-front-f GTGYCAGCMGCCGCGGTAA \
+--p-front-r GGACTACHVHHHTWTCTAAT \
+--p-match-adapter-wildcards \
+--p-error-rate 0.2 \
+--o-trimmed-sequences qiime2_outputs/cutadapt/trim_sequences.qza \
+--verbose > qiime2_outputs/cutadapt/cutadapt_trim_report.txt
+```
+
+```{bash}
+qiime demux summarize \
+--i-data qiime2_outputs/cutadapt/trim_sequences.qza \
+--o-visualization qiime2_outputs/cutadapt/trim_sequences.qzv
+```
+
+output files: trim_sequences.qza and trim_sequences.qzv
+
+## export trimmed sequences by cutaapta (to check the result)
+
+```{bash}
+qiime tools export \
+--input-path  qiime2_outputs/cutadapt/trim_sequences.qza \
+--output-path  cutadapt
+```
+
+#RUN Fastqc reports html of trimmed sequences
+
+```{bash}
+#go to raw_data directory 
+cd data/cutadapt
+
+# Run FastQC on all FASTQ files
+time fastqc *.fastq.gz     
+
+# Move all FastQC output files to the 'fastqc' directory
+mv *.html *.zip ../fastqc_cutadapt/ 
+
+#go to cutadapt directory 
+cd data/cutadapt
+
+#count the number of specific files
+ls -1 *.fastq.gz | wc -l
+ls -1 *_fastqc.html | wc -l
+ls -1 *_fastqc.zip | wc -l
+```
+
+
+# DADA2
+## Denoising
+
+Input files: trim_sequences.qza
+
+```{bash}
+# check cores by typing "nprc"
+time qiime dada2 denoise-paired \
+--i-demultiplexed-seqs qiime2_outputs/cutadapt/trim_sequences.qza \
+--p-trunc-len-r 180 \ #change
+--p-trunc-len-f 200 \ #change
+--p-n-threads 40 \
+--o-table qiime2_outputs/dada2/table.qza \
+--o-representative-sequences qiime2_outputs/dada2/rep-seqs.qza \
+--o-denoising-stats qiime2_outputs/dada2/denoising-stats.qza \
+--verbose 
+```
+
+```{bash}
+qiime feature-table summarize \
+--i-table qiime2_outputs/dada2/table.qza \
+--o-visualization qiime2_outputs/dada2/table.qzv
+```
+qiime feature-table summarize \
+  --i-table data/qiime2_outputs/dada2/table.qza \
+  --m-sample-metadata-file data/qiime2_inputs/qiime2_metadata.tsv \
+  --o-visualization qiime2_reports/table.qzv
+```{bash}
+
+qiime feature-table tabulate-seqs \
+  --i-data qiime2_outputs/dada2/rep-seqs.qza \
+  --o-visualization qiime2_outputs/dada2/rep-seqs.qzv
+```
+
+```{bash}
+qiime metadata tabulate \
+  --m-input-file qiime2_outputs/dada2/denoising-stats.qza \
+  --o-visualization qiime2_outputs/dada2/denoising-stats.qzv
+```
+
+
+output files:table.qza, denoising-stats.qza and table.qza
+
+# Taxonomic assignment
+
+## Train the classifier
+#Check 16s_qiime2_classifier.qmd script
+silva-138.2-ssu-nr99-515f-806r-classifier.qza
+#silva-138.2-ssu-nr99-341f-805r-classifier.qza #16S_qiime2_cultivar.qmd - train classifier
+
+### Taxonomic anotation
+
+```{bash}
+# check cores by typing "nprc"
+time qiime feature-classifier classify-sklearn \
+--i-classifier qiime2_classifier/silva-138.2-ssu-nr99-515f-806r-classifier.qza \
+--i-reads qiime2_outputs/dada2/rep-seqs.qza \
+--p-n-jobs 1 \
+--o-classification qiime2_outputs/taxonomy_annotation/taxonomy.qza \
+--verbose
+```
+
+--p-reads-per-batch VALUE Int % Range(1, None) \| Str % Choices('auto') Number of reads to process in each batch. If "auto", this parameter is autoscaled to min( number of query 
+--p-n-jobs NTHREADS - The maximum number of concurrent worker processes. If 0 all CPUs are used. If 1 is given, no parallel computing code is used at all, which is useful for debugging.\[default: 1\]
+
+```{bash}
+qiime metadata tabulate \
+  --m-input-file qiime2_outputs/taxonomy_annotation/taxonomy.qza \
+  --o-visualization qiime2_outputs/taxonomy_annotation/taxonomy.qzv
+```
+#Greengenes classifier in another pipeline
+
+
+## Generating a phylogenetic tree
+
+**Imput artifacts:** rep-seqs.qza
+
+```{bash}
+qiime alignment mafft \
+  --i-sequences qiime2_outputs/dada2/rep-seqs.qza \
+  --p-parttree \
+  --p-n-threads 1 \
+  --o-alignment qiime2_outputs/phylogenetic_tree/aligned-rep-seqs.qza
+
+#--p-parttree / --p-no-parttree
+#This flag is required if the number of sequences
+#being aligned are larger than 1000000. Disabled by
+#default
+
+qiime alignment mask \
+  --i-alignment qiime2_outputs/phylogenetic_tree/aligned-rep-seqs.qza \
+  --o-masked-alignment qiime2_outputs/phylogenetic_tree/masked-aligned-rep-seqs.qza
+
+qiime phylogeny fasttree \
+  --i-alignment qiime2_outputs/phylogenetic_tree/masked-aligned-rep-seqs.qza \
+  --p-n-threads 40 \
+  --o-tree qiime2_outputs/phylogenetic_tree/fasttree-tree.qza
+
+#qiime phylogeny raxml \
+#--i-alignment masked-aligned-rep-seqs.qza \
+#--p-substitution-model GTRCAT \
+#--p-n-threads 1 \
+#--o-tree raxml-cat-tree.qza \
+#--verbose
+
+qiime phylogeny midpoint-root \
+  --i-tree qiime2_outputs/phylogenetic_tree/fasttree-tree.qza \
+  --o-rooted-tree qiime2_outputs/phylogenetic_tree/rooted-tree.qza
+```
+
+END
