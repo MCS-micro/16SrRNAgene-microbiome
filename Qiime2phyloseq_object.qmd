@@ -1,0 +1,24 @@
+---
+title: "Qiime2phyloseq"
+format: html
+editor: visual
+---
+
+## Qiime2phyloseq - pack up all data
+
+```{r}
+install.packages("devtools")
+library(devtools)
+devtools::install_github("jbisanz/qiime2R")
+library(qiime2R) #for importing QIIME artifacts into phyloseq
+library(phyloseq)
+install.packages("cli")
+# To pack up all the needed files (abundances table; metadata; taxonomy annotation table):
+ps_qiime2<-qza_to_phyloseq("table.qza","rooted-tree.qza","taxonomy.qza", "qiime2_metadata.tsv") #adjust if appropriate
+ps_qiime2
+
+metadata <- sample_data(ps_qiime2)
+save.image(file='qiime2phyloseqSYBER.RData') 
+# To check the folder
+list.files(pattern = "qiime2phyloseqSYBER.RData") 
+```

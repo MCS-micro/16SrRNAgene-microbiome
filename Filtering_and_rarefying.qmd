@@ -1,0 +1,502 @@
+---
+title: "Filtering_and rarefying"
+format: html
+editor: visual
+---
+
+# Filtering_and rarefying
+
+# Filtering
+
+## Load packages
+
+```{r}
+library(phyloseq)
+library(ggplot2)
+library(dplyr)
+library(Biostrings)
+library(RColorBrewer)
+
+```
+
+## Define folder_path
+
+```{r}
+  #create a directory named "alfa_diversity" in the current working directory:
+folder_path <- "filter_and_rarefying"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+
+## SUBSET BLANKS
+
+ps_blank <- subset_samples(ps_qiime2, Treatment == "blank")
+ps_blank <- prune_taxa(taxa_sums(ps_blank) > 0, ps_blank)
+ps_blank
+
+ps_qiime2_nob <- subset_samples(ps_qiime2, Treatment != "blank")
+ps_qiime2_nob <- prune_taxa(taxa_sums(ps_qiime2_nob) > 0, ps_qiime2_nob)
+ps_qiime2_nob
+```
+
+## Check statistics of reads
+
+```{r}
+# 1. Total number of reads
+total_reads <- sum(phyloseq::sample_sums(ps_blank))
+cat("Total number of reads:", total_reads, "\n")
+
+# 2. Number of reads per sample
+reads_per_sample <- phyloseq::sample_sums(ps_blank)
+cat("Number of reads per sample:\n")
+print(reads_per_sample)
+
+summary_stats <- data.frame(
+  Total_Reads = total_reads,
+  Min_Reads_Per_Sample = min(reads_per_sample),
+  Max_Reads_Per_Sample = max(reads_per_sample),
+  Mean_Reads_Per_Sample = mean(reads_per_sample),
+  Median_Reads_Per_Sample = median(reads_per_sample)
+)
+print(summary_stats)
+ps_qiime2
+
+```
+
+## Filtering by taxa (Physalia)
+
+Keep just Bacteria Kingdon
+
+```{r}
+###BLANKS
+#check nº ASVs that belong to different Kingdon
+table(phyloseq::tax_table(ps_blank)[,1])
+
+#check proportion of assignments made at each taxonomic level 
+apply(phyloseq::tax_table(ps_blank)[,2:7],2,function(x){1-mean(is.na(x))})
+
+#clean all domains other than bacteria
+ps_bacteria<-prune_taxa(as.logical(phyloseq::tax_table(ps_blank)[,1]=="d__Bacteria"),ps_blank)
+ps_bacteria
+ps_blank
+
+total_reads <- sum(phyloseq::sample_sums(ps_bacteria))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_blank))
+cat("Total number of reads:", total_reads, "\n")
+
+ps_b <- subset_taxa(ps_filter_qiime2, Genus != "Homo" & Species != "Homo sapiens") 
+#no information on Phylum> level for Eukarya
+
+########for rest of samples ps_qiime2_nob########
+#check nº ASVs that belong to different Kingdon
+table(phyloseq::tax_table(ps_qiime2_nob)[,1])
+
+#check proportion of assignments made at each taxonomic level 
+apply(phyloseq::tax_table(ps_qiime2_nob)[,2:7],2,function(x){1-mean(is.na(x))})
+
+#clean all domains other than bacteria
+ps_bacteria<-prune_taxa(as.logical(phyloseq::tax_table(ps_qiime2_nob)[,1]=="d__Bacteria"),ps_qiime2_nob)
+ps_bacteria
+ps_qiime2_nob
+
+total_reads <- sum(phyloseq::sample_sums(ps_bacteria))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_qiime2_nob))
+cat("Total number of reads:", total_reads, "\n")
+
+```
+
+## Remove non-bacterial ASVs (Chloroplasts, Mitochondria)(Bioconductor)
+
+```{r}
+# Extract the taxonomy table
+tax_table <- as.data.frame(phyloseq::tax_table(ps_blank))
+
+# Search for chloroplasts
+chloroplasts <- grep("Chloroplast", tax_table$Order, ignore.case = TRUE)
+mitochondria <- grep("Mitochondria", tax_table$Family, ignore.case = TRUE)
+
+# View the chloroplast sequences
+chloroplast_sequences <- tax_table[chloroplasts, ]
+print(chloroplast_sequences)
+mitocondria_sequences <- tax_table[mitochondria, ]
+print(mitocondria_sequences)
+
+# Create ps subsets for chloroplast, mitochondria, and eukaryotes:
+chlr <- subset_taxa(ps_bacteria, Order == "Chloroplast")
+mit <- subset_taxa(ps_bacteria, Family == "Mitochondria")
+
+# Get all taxon IDs that we want to remove:
+bad_taxa <- c(taxa_names(chlr), taxa_names(mit))
+
+# Get all taxon IDs that we want to keep:
+all_taxa <- taxa_names(ps_bacteria)
+good_taxa <- all_taxa[!(all_taxa %in% bad_taxa)]
+
+# Subset phyloseq object:
+ps_bacteria_clean <- prune_taxa(good_taxa, ps_bacteria)
+
+#What proportion of ASVs were kept?
+pre <- sum(phyloseq::sample_sums(ps_bacteria))
+post <- sum(phyloseq::sample_sums(ps_bacteria_clean))
+post / pre
+
+ps_bacteria_clean -> ps_subset_blank
+ps_bacteria
+
+total_reads <- sum(phyloseq::sample_sums(ps_bacteria_clean))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_bacteria))
+cat("Total number of reads:", total_reads, "\n")
+
+########for the rest ########
+
+# Extract the taxonomy table
+tax_table <- as.data.frame(phyloseq::tax_table(ps_qiime2_nob))
+
+# Search for chloroplasts
+chloroplasts <- grep("Chloroplast", tax_table$Order, ignore.case = TRUE)
+mitochondria <- grep("Mitochondria", tax_table$Family, ignore.case = TRUE)
+
+# View the chloroplast sequences
+chloroplast_sequences <- tax_table[chloroplasts, ]
+print(chloroplast_sequences)
+mitocondria_sequences <- tax_table[mitochondria, ]
+print(mitocondria_sequences)
+
+# Create ps subsets for chloroplast, mitochondria, and eukaryotes:
+chlr <- subset_taxa(ps_bacteria, Order == "Chloroplast")
+mit <- subset_taxa(ps_bacteria, Family == "Mitochondria")
+
+# Get all taxon IDs that we want to remove:
+bad_taxa <- c(taxa_names(chlr), taxa_names(mit))
+
+# Get all taxon IDs that we want to keep:
+all_taxa <- taxa_names(ps_bacteria)
+good_taxa <- all_taxa[!(all_taxa %in% bad_taxa)]
+
+# Subset phyloseq object:
+ps_bacteria_clean <- prune_taxa(good_taxa, ps_bacteria)
+
+#What proportion of ASVs were kept?
+pre <- sum(phyloseq::sample_sums(ps_bacteria))
+post <- sum(phyloseq::sample_sums(ps_bacteria_clean))
+post / pre
+
+ps_subset_blank <- ps_bacteria_clean
+ps_bacteria
+
+total_reads <- sum(phyloseq::sample_sums(ps_subset_blank))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_bacteria))
+cat("Total number of reads:", total_reads, "\n")
+
+
+
+```
+
+## Filtering OTUs with ambiguous phylum annotation (Bioconductor)
+
+Remove OTUs with ambiguous phylum annotation ("NA", "uncharacterized", with no information " ")
+
+```{r}
+#for rest of the samples ps_qiime2_nob
+rank_names(ps_bacteria_clean)
+table(phyloseq::tax_table(ps_bacteria_clean)[,"Phylum"])
+ps_bacteriaNA <- subset_taxa(ps_bacteria_clean, !is.na(Phylum) & !Phylum %in% c("", "uncharacterized"))
+table(phyloseq::tax_table(ps_bacteriaNA)[,"Phylum"])
+ps_bacteriaNA
+ps_bacteria_clean
+
+total_reads <- sum(phyloseq::sample_sums(ps_bacteriaNA))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_bacteria_clean))
+cat("Total number of reads:", total_reads, "\n")
+
+taxa_before <- taxa_names(ps_bacteria_clean)
+taxa_after <- taxa_names(ps_bacteriaNA)
+removed_taxa <- setdiff(taxa_before, taxa_after)
+
+
+```
+
+## Fltering
+
+### option 1: Filtering Prevalence (Bioconductor)
+
+Used the cut of of 0,01% of prevalence ("**the number of samples in which a taxa appears at least once"**)
+
+```{r}
+# Define prevalence threshold as 1% of total samples
+nsamples(ps_taxa)
+prevalenceThreshold = 0.015 * nsamples(ps_taxa)
+prevalenceThreshold
+
+# Execute prevalence filter, using `prune_taxa()` function
+keepTaxa = rownames(prevdf1)[(prevdf1$Prevalence >= prevalenceThreshold)]
+ps_taxa2 = prune_taxa(keepTaxa, ps_taxa)
+ps_taxa2
+ps_taxa
+
+total_reads <- sum(phyloseq::sample_sums(ps_taxa2))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_taxa))
+cat("Total number of reads:", total_reads, "\n")
+```
+
+### option 2: Filtering seqs that appear at a frequency of Y% in the entire dataset
+
+```{r}
+
+# Calculate the total number of reads in the dataset
+total_reads <- sum(taxa_sums(ps_taxa))
+total_reads
+# Determine the minimum number of reads that corresponds to 0.1% of the total reads
+threshold <- 0.001 * total_reads
+threshold
+# Subset the taxa that appear at a frequency of at least 1% in the entire dataset
+ps_taxa3 <- prune_taxa(taxa_sums(ps_taxa) >= threshold, ps_taxa)
+ps_taxa3
+ps_taxa
+
+# How many taxa did we lose?
+initial_taxa_count <- ntaxa(ps_taxa)
+filtered_taxa_count <- ntaxa(ps_taxa3)
+taxa_lost <- initial_taxa_count - filtered_taxa_count
+taxa_lost
+
+total_reads <- sum(phyloseq::sample_sums(ps_taxa3))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_taxa))
+cat("Total number of reads:", total_reads, "\n")
+
+
+
+
+
+# Calculate the total number of reads in the dataset
+total_reads <- sum(taxa_sums(ps_taxa))
+total_reads
+# Determine the minimum number of reads that corresponds to 0.001% of the total reads
+threshold <- 0.00001 * total_reads
+threshold
+# Subset the taxa that appear at a frequency of at least 1% in the entire dataset
+ps_taxa2 <- prune_taxa(taxa_sums(ps_taxa) >= threshold, ps_taxa)
+ps_taxa2
+ps_taxa
+
+# How many taxa did we lose?
+initial_taxa_count <- ntaxa(ps_taxa)
+filtered_taxa_count <- ntaxa(ps_taxa2)
+taxa_lost <- initial_taxa_count - filtered_taxa_count
+taxa_lost
+
+total_reads <- sum(phyloseq::sample_sums(ps_taxa2))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_taxa))
+cat("Total number of reads:", total_reads, "\n")
+```
+
+### option 3: Filtering Seqs that pass a certain raw reads threshold, i.e. must appear at least Z times in the dataset.
+
+```{r}
+#define ps for normalized data to alpha-div analysis
+ps_qiime2_nobA <- ps_bacteriaNA
+ps_qiime2_nobA #ps_taxa_alpha
+
+ps_qiime2_nobB <- ps_bacteriaNA
+ps_qiime2_nobB #ps_taxa_beta
+# Removing OTUs with fewer than 1 reads
+ps_taxa_alpha<-prune_taxa(taxa_sums(ps_qiime2_nobA)>2,ps_qiime2_nobA)
+ps_taxa_alpha
+ps_qiime2_nobA
+
+#How Many Taxa Did We Lose?    
+ntaxa(ps_taxa_alpha); ntaxa(ps_qiime2_nobA)
+ntaxa(ps_qiime2_nobA)- ntaxa(ps_taxa_alpha)
+
+total_reads <- sum(phyloseq::sample_sums(ps_taxa_alpha))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_qiime2_nobA))
+cat("Total number of reads:", total_reads, "\n")
+```
+
+## Plot reads as a function of Treatment
+
+```{r}
+#Make a data frame of read depths
+reads<-data.frame(reads=sample_sums(ps_taxa_alpha))
+        
+#Add on the sample ID
+reads$Sample<-rownames(reads)
+        
+#Extract the Metadata from the phyloseq object 
+meta<-data.frame(sample_data(ps_taxa_alpha))
+meta$Sample<-rownames(meta)
+
+#Join on the Metadata
+reads<-left_join(reads,meta,"Sample")
+head(reads)
+#Some Boxplots of COverage by Population using ggplot2
+#Global Plot Options - Quick access options for output graphics to make legends and axis labels larger / more legible
+plotopts<- theme(axis.text=element_text(size=8),axis.title=element_text(size=8),strip.text=element_text(size=8),legend.title = element_text(size=8),legend.text = element_text(size=8))
+
+readsplot<- ggplot(reads,aes(x=Treatment ,y=reads)) + geom_boxplot(aes(fill=Sample)) + plotopts + theme(axis.text.x = element_text(angle = 45, hjust=1))
+readsplot
+
+ggsave("boxplot_reads_filtering_ps_qiime2_nobA.png", plot = readsplot ,width = 8, height = 6, dpi = 300)
+
+```
+
+## Data saving check point
+
+```{r}
+## save full env and workspace and load back
+# save
+save.image(file='SYB_filtering.RData')
+# load
+#load("TPN_filtering.RData")
+```
+
+# Rarefying (Physalia)
+
+## Load packages
+
+```{r}
+library(vegan)
+```
+
+## Pre-rarefraction Curve
+
+```{r}
+if (!dir.exists("/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/filter_and_rarefying")) {
+  cat("Directory does not exist, trying to create...\n")
+  dir.create("/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/filter_and_rarefying", recursive = TRUE)
+} else {
+  cat("Directory exists, proceeding...\n")
+}
+
+tab <- phyloseq::otu_table(ps_qiime2)
+class(tab) <- "matrix" # as.matrix() will do nothing
+
+## Warning in class(tab) <- "matrix": Setting class(x) to "matrix" sets attribute
+## to NULL; result will no longer be an S4 object
+
+## you get a warning here, but this is what we need to have
+tab <- t(tab) # transpose observations to rows
+
+# Define the file name including the folder path
+prerar <- paste0(folder_path, "rarefaction_curve_before_rarefraction.png")
+
+n_samples <- nrow(tab)
+
+# Generate a color palette (Set3 works well for many colors)
+palette_func <- colorRampPalette(brewer.pal(12, "Set3"))
+sample_colors <- palette_func(n_samples)
+png(file = "/rarefaction_plot.png", width = 800, height = 600)
+# Plot with color palette
+rarecurve(
+  tab, 
+  step = 10000, 
+  lwd = 2, 
+  ylab = "Observed ASVs", 
+  xlab = "Sequencing Depth", 
+  label = TRUE, 
+  col = sample_colors
+)
+dev.off()
+#to know samples that fail threshold in raraefaction curve
+sample_depths <- rowSums(tab)
+low_depth_samples <- names(sample_depths[sample_depths < 12000])
+print(low_depth_samples)
+write.csv(data.frame(Sample=low_depth_samples, Depth=sample_depths[low_depth_samples]),
++           "samples_below_12000.csv", row.names = FALSE)
+#click and save the rarecurve
+```
+
+## Rarefying Samples - manually
+
+```{r}
+####### Rarefying Samples
+        
+#remind ourselves what the minimum coverage is
+min(phyloseq::sample_sums(ps_taxa_alpha)) #from ps_qiime2 rest of samples, not alpha nor beta ps
+max(phyloseq::sample_sums(ps_taxa_alpha))
+
+# Calculate the total number of reads for each sample
+ss <- sample_sums(ps_taxa_alpha)
+# Convert sample sums to a dataframe
+ss_df <- data.frame(Sample = names(ss), Sum = ss)
+#sorte
+ss_df <- ss_df[order(ss_df$Sum), ]
+# Display the dataframe
+print(ss_df)
+# Find the sample with minimum number of reads: D8
+#8147 is min reads
+# Rarefy to a custom minimum library size, set random number see for reproducibility
+ps_rare<-rarefy_even_depth(ps_taxa_alpha,8147,rngseed = 150517)#any number is ok here, just to be reproducible
+ps_rare
+ps_taxa_alpha
+
+total_reads <- sum(phyloseq::sample_sums(ps_rare))
+cat("Total number of reads:", total_reads, "\n")
+total_reads <- sum(phyloseq::sample_sums(ps_taxa_alpha))
+cat("Total number of reads:", total_reads, "\n")
+
+
+```
+
+## New rarefraction curve
+
+```{r}
+apply(phyloseq::tax_table(ps_rare)[,2:7],2,function(x){1-mean(is.na(x))})
+# Phylum Class Order Family Genus Species
+# 1.0000000 0.9968871 0.9925290 0.9748475 0.8981447 0.0000000
+tab <- phyloseq::otu_table(ps_rare)
+class(tab) <- "matrix" # as.matrix() will do nothing
+
+## Warning in class(tab) <- "matrix": Setting class(x) to "matrix" sets attribute
+## to NULL; result will no longer be an S4 object
+## you get a warning here, but this is what we need to have
+tab <- t(tab) # transpose observations to rows
+
+# Define the file name including the folder path
+folder_path <- "filter_and_rarefying"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+# Define the file name including the folder path
+file_name <- paste0(folder_path, "rarefaction_curve_after_rarefraction.png")
+
+# Open a PNG device
+png(file = "/rarefaction_plot-ps_rare-apha.png", width = 800, height = 600)
+
+# Plot the rarefaction curves without labels
+rare <- rarecurve(tab, step=10000, lwd=2, ylab="ASVs",xlab = "Sequencing Depth", 
+  label = TRUE, 
+  col = sample_colors,
+ main="Rarefaction Curves")
+
+
+# Close the PNG device
+dev.off()
+```
+
+## Data saving check point
+
+```{r}
+## save full env and workspace and load back
+# save
+save.image(file='SYB_rarefy.RData')
+# load
+load("SYB_rarefy.RData")
+```

@@ -1,0 +1,595 @@
+---
+title: "Deseq2_normalization&_diff-abundance_analysis"
+author: "MCS"
+date: "2025-09-04"
+format: html
+---
+# Load packages
+```{r}
+
+# Load required packages
+library(phyloseq)
+# Install BiocManager if not already installed
+if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+
+# Now install DESeq2 via Bioconductor
+BiocManager::install("DESeq2")
+
+library(DESeq2)
+library(microbiome)      # for CLR
+library(compositions)    # for ILR/CLR
+library(metagenomeSeq)   # for CSS
+library(edgeR)           # for TMM
+library(SRS)             # for SRS normalization
+library(dplyr)
+library(tidyr)
+library(tibble)
+```
+
+# Load data
+```{r}
+# load data in the working directory
+load("SYB_filtering.RData")
+```
+
+# Define ps_object
+
+```{r}
+ps = ps_qiime2
+ps
+
+ps_normA <- ps_taxa_alpha 
+ps_normB <- ps_taxa_beta
+```
+
+# Remove lower sampling depth samples
+```{r}
+# 1. Extract the OTU table (a phyloseq otu_table object)
+otu_tbl <- otu_table(ps)
+
+# 2. Transpose so that samples become rows and taxa become columns
+otu_mat <- t(otu_tbl)
+
+# 3. Turn into a data.frame
+otu_df  <- as.data.frame(otu_mat)
+str(otu_df)
+head(otu_df)
+
+#Check lowest sequencing depth of my samples  
+otu_df %>%
+  rownames_to_column(var = "Group") %>%   # bring rownames in as a column
+  as_tibble() %>%                         # convert to tibble
+  pivot_longer(-Group) %>%                # gather all other columns
+  group_by(Group) %>%                     
+  summarise(total = sum(value), .groups = "drop") %>%  # compute per-Group sums
+  arrange(total) %>%                     
+  print(n = 20)                           # show the first 20 rows  
+
+coverage_stats <- otu_df %>%
+  rownames_to_column(var = "Group") %>%   # bring rownames in as a column
+  as_tibble() %>%                         # convert to tibble
+  pivot_longer(-Group) %>%
+  group_by(Group) %>% 
+  summarise(n_seqs = sum(value),
+            n_sings = sum(value == 1),
+            goods = 100*(1 - n_sings / n_seqs))
+
+coverage_stats %>% 
+  ggplot(aes(x=n_seqs, y=goods)) +
+  geom_point()
+  
+coverage_stats %>% 
+  arrange(goods)
+#remind ourselves what the minimum coverage is
+min(phyloseq::sample_sums(ps))
+max(phyloseq::sample_sums(ps))
+
+# Calculate the total number of reads for each sample
+ss <- sample_sums(ps)
+# Convert sample sums to a dataframe
+ss_df <- data.frame(Sample = names(ss), Sum = ss)
+#sorte
+ss_df <- ss_df[order(ss_df$Sum), ]
+# Display the dataframe
+print(ss_df)
+# Find the sample with minimum number of reads
+#Check lost samples
+# Define your sample names
+samples_to_remove <- c("A57", "A41")
+# 1) Prune out those samples
+ps_subset <- prune_samples(
+  !(sample_names(ps) %in% samples_to_remove),  # keep only samples NOT in bad_samps
+  ps
+)
+
+# 2) (Optional) Also drop taxa that no longer appear
+ps_subset <- prune_taxa(
+  taxa_sums(ps_subset) > 0,
+  ps_subset
+)
+ps_subset
+
+```
+
+# Deseq (normalization)
+```{r}
+# 4. DESeq2 Normalization (Size Factor) + Counts
+# Convert phyloseq to DESeq2 object
+dds <- phyloseq_to_deseq2(ps_normA, ~1)
+dds <- estimateSizeFactors(dds)
+deseq_norm_mat <- counts(dds, normalized = TRUE)# 1) Size‐factor normalized counts
+#    `deseq_norm_mat` is a matrix with OTUs as rows, samples as columns
+OTUnorm <- otu_table(deseq_norm_mat, taxa_are_rows = TRUE)
+
+# Copy original phyloseq and replace its OTU table
+ps_deseq_A <- ps_normA
+otu_table(ps_deseq_A) <- OTUnorm
+summary(otu_table(ps_deseq_A))
+range(otu_table(ps_deseq_A))
+# 4b. DESeq2 Variance Stabilizing Transformation (VST)
+assay(dds) <- assay(dds) + 1L # i run dds <- phyloseq_to_deseq2(ps_norm, ~1) before this one
+vst <- varianceStabilizingTransformation(dds, blind = TRUE)
+vst_mat <- assay(vst)
+# 2) Variance‐stabilized data
+#    `vst_mat` is also OTUs × samples
+OTUvst <- otu_table(vst_mat, taxa_are_rows = TRUE)
+
+# Copy original and swap in the VST
+ps_vst <- ps_norm
+otu_table(ps_vst) <- OTUvst
+ps_vst
+summary(as.vector(otu_table(ps_vst)))
+
+save.image(file = "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/deseqnorm.RData")
+
+
+
+
+library(phyloseq)
+library(ggplot2)
+library(reshape2)
+
+# Extract raw counts (OTU table from original phyloseq)
+raw_counts <- as.matrix(otu_table(ps_norm))  # replace ps_raw with your original phyloseq object
+
+# Extract DESeq2 normalized counts (already stored in ps_deseq)
+norm_counts <- as.matrix(otu_table(ps_deseq))
+
+# Melt the data frames to long format for ggplot
+df_raw <- melt(raw_counts)
+colnames(df_raw) <- c("OTU", "Sample", "Counts")
+
+df_norm <- melt(norm_counts)
+colnames(df_norm) <- c("OTU", "Sample", "Counts")
+
+# Add log-transformed counts
+df_raw$logCounts <- log10(df_raw$Counts + 1)
+df_norm$logCounts <- log10(df_norm$Counts + 1)
+
+ggplot() +
+  geom_boxplot(data=df_raw, aes(x="Raw", y=logCounts), fill="red") +
+  geom_boxplot(data=df_norm, aes(x="DESeq2 Norm", y=logCounts), fill="blue") +
+  labs(title="Log-transformed Raw (red) vs DESeq2 Normalized (blue) Counts",
+       y="Log10(Counts + 1)") +
+  theme_minimal()
+
+
+```
+
+#DeSeq2 
+```{r}
+#create folder path
+folder_path <- getwd()
+
+folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/Deseq2"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/Deseq2/DDAC"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+ps_deseq2 <- ps_subset_DTDeseq #ps_subset_ATDeseq ps_subset_BTDeseq ps_subset_DTDeseq
+# Ensure Treatment is a factor with "Control" as reference
+sample_data(ps_deseq2)$Concentration <- relevel(factor(sample_data(ps_deseq2)$Concentration), ref = "0")
+
+dds = phyloseq_to_deseq2(ps_deseq2, ~ Concentration)
+dds = DESeq(dds, fitType="local")
+
+#Check reference level
+#The first entry is the reference
+levels(colData(dds)$Concentration)
+# yourFactorB_vs_yourFactorA—here “A” is the reference.
+resultsNames(dds)
+
+````
+
+##ASV level - Save results  
+```{r}
+
+res = results(dds, cooksCutoff = FALSE, contrast = c("Concentration", "0", "100"))
+alpha = 0.05
+sigtab = res[which(res$padj < alpha), ]
+sigtab = cbind(as(sigtab, "data.frame"), as(tax_table(ps_deseq2)[rownames(sigtab), ], "matrix"))
+head(sigtab)
+
+head(res) #ver diferenças
+# assuming folder_path is defined, and filename_out is e.g. "sigtab.csv"
+filename_out <- "deseq_res_0.001-1.csv"
+write.csv(
+  sigtab,
+  file = file.path(folder_path, filename_out),
+  row.names = TRUE
+)
+
+
+log = 2
+sigtab_log = res[which(res$padj < alpha), ]
+sigtab_log2 <- sigtab_log[which(abs(sigtab_log$log2FoldChange) >= log), ]
+sigtab_log3 = cbind(as(sigtab_log2, "data.frame"), as(tax_table(ps_deseq)[rownames(sigtab_log2), ], "matrix"))
+head(sigtab_log3)
+# assuming folder_path is defined, and filename_out is e.g. "sigtab.csv"
+filename_out <- "deseq_res_logfold_0-1.csv"
+write.csv(
+  sigtab_log3,
+  file = file.path(folder_path, filename_out),
+  row.names = TRUE
+)
+
+dim(sigtab)
+```
+
+
+##Genus level (done)
+
+https://bioconductor.org/packages/devel/bioc/vignettes/phyloseq/inst/doc/phyloseq-mixture-models.html#convert-to-deseq2s-deseqdataset-class
+
+```{r}
+
+folder_path <- getwd()
+
+folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/Deseq2"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/Deseq2/ATMAC"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+ps_deseq2 <- ps_subset_ATDeseq
+
+ps_taxa_genus <- aggregate_taxa(ps_deseq2, level = "Genus")
+sample_data(ps_taxa_genus)$Concentration <- relevel(factor(sample_data(ps_taxa_genus)$Concentration), ref = "0")
+dds_genus = phyloseq_to_deseq2(ps_taxa_genus, ~ Concentration)
+dds_genus = DESeq(dds_genus, fitType="local")
+
+#Check reference level
+#The first entry is the reference
+levels(colData(dds_genus)$Concentration)
+# yourFactorB_vs_yourFactorA—here “A” is the reference.
+resultsNames(dds_genus)
+
+```
+
+## Save results
+
+```{r}
+#res_genus = results(dds_genus, cooksCutoff = FALSE)
+res_genus = results(dds_genus, cooksCutoff = FALSE, contrast = c("Concentration", "0", "1"))
+alpha = 0.05
+sigtab_genus = res_genus[which(res_genus$padj < alpha), ]
+sigtab_genus = as.data.frame(sigtab_genus)
+head(sigtab_genus)
+str(sigtab_genus)
+# assuming folder_path is defined, and filename_out is e.g. "sigtab.csv"
+filename_out <- "deseq_res_genus_0-1-atmac.csv"
+write.csv(
+  sigtab_genus,
+  file = file.path(folder_path, filename_out),
+  row.names = TRUE
+)
+
+log = 2
+sigtab_log = res_genus[which(res_genus$padj < alpha), ]
+sigtab_log2 <- sigtab_log[which(abs(sigtab_log$log2FoldChange) >= log), ]
+head(sigtab_log2)
+# assuming folder_path is defined, and filename_out is e.g. "sigtab.csv"
+filename_out <- "deseq_res_genus_logfold_0-1-atmac.csv"
+write.csv(
+  sigtab_log2,
+  file = file.path(folder_path, filename_out),
+  row.names = TRUE
+)
+```
+##Heatmap deseq
+```{r}
+# 1) Your single‐column matrix
+mat <- as.matrix(sigtab_log2[, "log2FoldChange", drop = FALSE])
+
+# 2) Determine symmetric limits around zero
+max_val <- max(mat, na.rm = TRUE)
+min_val <- min(mat, na.rm = TRUE)
+abs_max <- max(abs(min_val), abs(max_val))
+
+# 3) Build a palette of, say, 50 colors from blue to white to red
+palette_length <- 50
+my_colors <- colorRampPalette(c("blue", "white", "#FF8C00"))(palette_length)
+
+# 4) Create breaks that span –abs_max to +abs_max
+#    so that zero falls right in the middle (white)
+my_breaks <- seq(-abs_max, abs_max, length.out = palette_length + 1)
+
+## run heatplot all together with png
+file_name <- "heatmapdeseq-atmaca0-1.png"
+png(filename = file.path(folder_path, file_name), width = 1000, height = 800)
+# 5) Plot
+heatmap2 <- pheatmap(
+  mat,
+  color        = my_colors,
+  breaks       = my_breaks,
+  cluster_rows = TRUE,
+  cluster_cols = FALSE,
+  show_rownames= TRUE,
+  show_colnames= TRUE,
+  main         = "Genus log2 Fold Changes",
+  border_color  = NA 
+)
+dev.off()
+#by log clustering
+
+# 1) Sort your matrix by log2FoldChange (ascending or descending):
+#    For ascending (most negative at top):
+mat_sorted <- mat[order(mat[,1]), , drop = FALSE]
+
+#    Or for descending (most positive at top):
+# mat_sorted <- mat[order(-mat[,1]), , drop = FALSE
+file_name <- "heatmapdeseq-atmac0-1.png"
+png(filename = file.path(folder_path, file_name), width = 1000, height = 800)
+# 2) Plot without clustering rows:
+pheatmap(
+  mat_sorted,
+  color        = my_colors,
+  breaks       = my_breaks,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  show_rownames= TRUE,
+  show_colnames= TRUE,
+  main         = "Genus log2 Fold Changes (sorted by value)",
+  border_color  = NA 
+)
+dev.off()
+
+```
+
+
+## Vulcano plot
+
+```{r}
+res_df <- as.data.frame(res_genus)
+res_df$log2FoldChange[is.na(res_df$log2FoldChange)] <- 0
+res_df$padj[is.na(res_df$padj)] <- 1 # Assign non-significant values
+
+# Thresholds for up/down-regulated genes
+log2FC_threshold <- 2
+pval_threshold <- 0.05
+res_df$significance <- ifelse(
+res_df$padj < pval_threshold & res_df$log2FoldChange > log2FC_threshold, "Enriched in 100 mg/kg",
+ifelse(res_df$padj < pval_threshold & res_df$log2FoldChange < -log2FC_threshold, "Enriched in Control", "Not Significant
+(p>0.05 & [-2 < log2 Fold Change < 2])") #change according pairwise comparisons
+)
+
+vulc1 <- ggplot(res_df, aes(x = log2FoldChange, y = -log10(padj), color = significance)) +
+geom_point(alpha = 0.6, size = 1.5) +
+scale_color_manual(values = c("blue","#FF8C00", "#999999")) +
+labs(
+x = "Log2 Fold Change",
+y = "-Log10 Adjusted P-Value")+
+geom_vline(xintercept = c(-log2FC_threshold, log2FC_threshold), linetype = "dashed", color = "black", linewidth = 0.5) +
+  theme_classic(base_size = 14) +
+  labs(
+    x = expression(Log[2]~Fold~Change),
+    y = expression(-Log[10]~Adjusted~P~value),
+    color = "Differential Abundance"
+  ) +
+  theme(
+    legend.position = "right",
+    legend.title = element_text(size = 20),
+    legend.text = element_text(size = 18),
+    axis.title = element_text(size = 17),
+    axis.text = element_text(size = 17)
+  )
+vulc1
+# Save the combined plot
+file_path <- file.path(folder_path, "vulcano_plot_0-100.png")
+ggsave(file_path, plot = vulc1, width = 12, height = 12, dpi = 300)
+
+```
+
+
+
+#Clean Top 30 heatmap
+```{r}
+
+folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/taxonomy_plots"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+#create a directory named "taxonomy_plots" in the current working directory:
+folder_path <- "/Users/carolinasantos/Documents/coimbra/mestrado/Tese/SYBERAC/Syberac_related/taxonomy_plots/heatmap"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+
+install.packages("pheatmap")
+library(pheatmap)
+
+ps_tax<- ps_deseq_A # ps from Taxa
+ps_tax_comp <- microbiome::transform(ps_tax, "compositional")
+
+ps_tax_genus <- microbiome::aggregate_taxa(
+  ps_tax_comp, level = "Genus"
+)
+
+# select top 30 genus
+top30_genus <- names(sort(taxa_sums(ps_tax_genus), decreasing=TRUE))[1:30]
+ps_30genus <- prune_taxa(top30_genus, ps_tax_genus)
+ps_30genus
+metadata <- sample_data(ps_30genus)
+
+#to create a column in metadat in oder to aggregate
+metadata$Sample_Group <- sub("_[^_]+$", "", metadata$Sample_ID)
+
+# extract otu_table
+otu_table_df <- as.data.frame(t(phyloseq::otu_table(ps_30genus)))
+head(otu_table_df)
+# Identify columns ending with "_uncultured"
+uncultured_cols <- grepl("_uncultured$", colnames(otu_table_df))
+
+# Sum the abundances of "_uncultured" columns
+otu_table_df$uncultured <- rowSums(otu_table_df[, uncultured_cols])
+
+# Remove the original "_uncultured" columns
+otu_table_df <- otu_table_df[, !uncultured_cols]
+
+# Verify the updated dataframe
+head(otu_table_df)
+str(otu_table_df)
+
+# remove columns uncultured and Unknown
+# Remove the columns "uncultured" and "Unknown"
+otu_table_df <- otu_table_df[, !colnames(otu_table_df) %in% c("uncultured", "Unknown")]
+#otu_table_df <- otu_table_df[, !colnames(otu_table_df) %in% c("Candidatus_Xiphinematobacter")]
+# Remove row "L2" from otu_table_df
+#otu_table_df <- otu_table_df %>%
+#  filter(rownames(otu_table_df) != "L2")
+
+# Verify the updated dataframe
+str(otu_table_df)
+head(otu_table_df)
+
+# Get metadata 
+
+metadata <- data.frame(sample_data(ps_30genus))
+metadata$Sample_Group <- sub("_[^_]+$", "", metadata$Sample_ID)
+sample_data(ps_30genus) <- metadata
+head(metadata)
+str(metadata)
+
+# Combine the transposed data frame with metadata
+df_combined <- merge(metadata, otu_table_df, by = "row.names")
+head(df_combined)
+
+# Set Row.names as row names
+rownames(df_combined) <- df_combined$Row.names
+head(df_combined)
+
+# Remove the Row.names column and the other specific columns
+df_combined <- df_combined[, !names(df_combined) %in% c("Concentration", "Sample_ID", "Timepoint", "Replicate", "Plate", "Row.names", "Treatment")]
+head(df_combined)
+
+# Collapse samples by their treatment and mean values across all columns
+df_summed <- df_combined %>%
+  group_by(Sample_Group) %>%
+  summarise(across(everything(), \(x) mean(x, na.rm = TRUE)))  # mean across all columns with updated syntax
+head(df_summed)
+
+# Convert the TREATMENT column to row names
+df_summed_final <- as.data.frame(df_summed)  # Convert to a standard data frame if it's a tibble
+rownames(df_summed_final) <- df_summed_final$Sample_Group  # Set the Season column as row names
+df_summed_final$Sample_Group <- NULL
+df_summed_final <- as.data.frame(df_summed_final)
+head(df_summed_final)
+str(df_summed_final)
+
+# Write the .tsv file to the specified folder
+file_path <- file.path(folder_path, "df_summed_final_Sample_Group.csv")
+write.csv(df_summed_final, file_path, row.names = TRUE)
+
+heatmap_matrix <- as.matrix(df_summed_final)
+str(heatmap_matrix)
+head(heatmap_matrix)
+
+annotation_data <- as(sample_data(ps_30genus), "data.frame")
+annotation_data
+# Remove rows with duplicate levels in the Treatment column, keeping only the first occurrence
+annotation_data <- annotation_data[!duplicated(annotation_data$Sample_Group), ]
+
+# Move the Treatment column to row names
+rownames(annotation_data) <- annotation_data$Sample_Group
+
+annotation_data <- annotation_data %>%
+  dplyr::select(Sample_Group)
+annotation_data
+
+# Order the row names by Treatment in annotation_data
+# Set custom order for the 'Season' column
+annotation_data$Sample_Group <- factor(annotation_data$Sample_Group, levels = c("0_Control-Soil_0",
+  "0_Control_0", "7_Control_0", "14_Control_0", "28_Control_0",
+  "7_ATMAC-C16_0.001", "7_ATMAC-C16_0.01", "7_ATMAC-C16_0.1", "7_ATMAC-C16_1", "7_ATMAC-C16_100",
+  "14_ATMAC-C16_0.001", "14_ATMAC-C16_0.01", "14_ATMAC-C16_0.1", "14_ATMAC-C16_1", "14_ATMAC-C16_100",
+  "28_ATMAC-C16_0.001", "28_ATMAC-C16_0.01", "28_ATMAC-C16_0.1", "28_ATMAC-C16_1", "28_ATMAC-C16_100",
+  "7_BAC-C12_0.001", "7_BAC-C12_0.01", "7_BAC-C12_0.1", "7_BAC-C12_1", "7_BAC-C12_100",
+  "14_BAC-C12_0.001", "14_BAC-C12_0.01", "14_BAC-C12_0.1", "14_BAC-C12_1", "14_BAC-C12_100",
+  "28_BAC-C12_0.001", "28_BAC-C12_0.01", "28_BAC-C12_0.1", "28_BAC-C12_1", "28_BAC-C12_100",
+  "7_DDAC-C10_0.001", "7_DDAC-C10_0.01", "7_DDAC-C10_0.1", "7_DDAC-C10_1", "7_DDAC-C10_100",
+  "14_DDAC-C10_0.001", "14_DDAC-C10_0.01", "14_DDAC-C10_0.1", "14_DDAC-C10_1", "14_DDAC-C10_100",
+  "28_DDAC-C10_0.001", "28_DDAC-C10_0.01", "28_DDAC-C10_0.1", "28_DDAC-C10_1", "28_DDAC-C10_100"
+))
+ordered_rows <- rownames(annotation_data)[order(annotation_data$Sample_Group)]
+ordered_rows
+
+# Reorder the rows of the heatmap matrix
+heatmap_matrix <- heatmap_matrix[ordered_rows, ]
+file_name <- "top30_genus_clean_grouped_by_sample-group.png"
+png(filename = file.path(folder_path, file_name), width = 10, height = 15, units = "in", res = 300)
+# Plot the heatmap with pheatmap
+pheatmap <- pheatmap(
+  heatmap_matrix,
+  annotation_row = annotation_data,       # Annotations for rows
+  cluster_rows = FALSE,        # Disable row clustering (keep order by Treatment)
+  clustering_distance_cols = "euclidean", # Cluster columns (samples)
+  clustering_method = "complete",
+  scale = "none",                         # No scaling
+  main = "Heatmap TOP30 genus Treatment",
+  fontsize_row = 5,
+  fontsize_col = 6,
+  cellheight = 5
+)
+dev.off()
+pheatmap
+
+
+# Define the folder path and file name
+file_name <- "top30_genus_clean_grouped_by_treatmentss.png"
+
+# Open a PNG device
+png(filename = file.path(folder_path, file_name), width = 10, height = 6, units = "in", res = 300)
+
+# Draw the saved pheatmap object
+grid::grid.draw(pheatmap$gtable)
+
+# Close the PNG device
+dev.off()
+
+```

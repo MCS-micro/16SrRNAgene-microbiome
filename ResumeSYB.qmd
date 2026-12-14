@@ -1,0 +1,251 @@
+---
+title: "Resume"
+format: html
+editor: visual
+---
+
+# Resume
+
+# Load packages
+
+```{r}
+library(dbplyr)
+library(ggplot2)
+library(phyloseq)
+```
+
+## Define folder_path
+
+```{r}
+  #create a directory named "alfa_diversity" in the current working directory:
+folder_path <- "resume"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+  #create a directory named "alfa_diversity" in the current working directory:
+folder_path <- "resume/deseq_norm" # change to filter is assessing other objects
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+```
+
+## Load data
+
+```{r}
+# load data in the working directory
+load("qiime2phyloseqSYBER.RData")
+```
+
+# Define my ps object
+
+```{r}
+ps_resume <- ps_qiime2 #or ps_filter or ps_rare or ps_norm
+
+```
+
+# Reads
+
+## Reads numbers
+
+```{r}
+
+# Total number of reads
+total_reads <- sum(otu_table(ps_resume))
+print(paste("Total number of reads:", total_reads))
+write.csv(data.frame(Total_Reads = total_reads), paste0(folder_path, "/Total_Number_of_Reads.csv"))
+
+# Number of reads by sample
+otu_table <- otu_table(ps_resume)
+
+# Sum the reads present in each sample
+num_reads_per_sample <- colSums(otu_table)
+
+# Transform it into a data frame
+reads_per_sample_ps <- data.frame(Sample = names(num_reads_per_sample),
+                                  Reads = num_reads_per_sample)
+
+# Print the new data frame
+print(reads_per_sample_ps)
+
+# Save the data frame to a file
+write.csv(reads_per_sample_ps, paste0(folder_path, "/Reads_Per_Sample.csv"))
+
+
+```
+
+## Plot Reads
+
+```{r}
+##Raw data
+#Make a data frame of read depths
+reads<-data.frame(reads=sample_sums(ps_resume))
+reads
+reads$Sample<-rownames(reads)#adda  column with sample name
+
+#extratct the metadata from the phyloseq object
+meta<-data.frame(sample_data(ps_resume))
+meta$Sample<-rownames(meta)
+
+#join on the metadata
+reads<-dplyr::left_join(reads,meta,"Sample")
+reads
+
+#save as dataframe .csv
+current_directory <- getwd()
+  # Specify the path to the new file inside the folder
+  file_path <- file.path(current_directory, "/reads_per_sample.csv")
+  
+  # Write the table to the Excel file inside the folder
+  write.csv(reads, file = file_path, row.names = TRUE)
+
+# Create a custom color vector with 15 colors
+color_vector <- c("#66c2a5", "#fc8d62", "#8da0cb", "#e78ac3", "#a6d854", 
+                  "#ffd92f", "#e5c494", "#b3b3b3", "#1b9e77", "#d95f02", 
+                  "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d")
+  
+# Plot 1: Barplot of reads by sample
+plot1 <- ggplot(reads, aes(x = Sample, y = reads)) + 
+  geom_bar(stat = "identity", aes(fill = Treatment)) +
+  scale_fill_manual(values = color_vector) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  ggtitle("Number of reads") + 
+  theme(legend.position = "none")
+ggsave(filename = paste0(folder_path, "/Barplot_Reads_Per_Sample.png"), plot = plot1, width = 8, height = 6)
+
+# Plot 2: Barplot of reads by FACTOR (Treatment)
+plot2 <- ggplot(reads, aes(x = Treatment, y = reads)) + 
+  geom_bar(stat = "identity", aes(fill = Timepoint)) +
+  scale_fill_manual(values = color_vector) + labs() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  ggtitle("Number of reads")
+plot2
+ggsave(filename = paste0(folder_path, "/Barplot_Reads_Per_Treatment.png"), plot = plot2, width = 8, height = 6)
+
+# Plot 3: Boxplot of reads by Treatment
+plot3 <- ggplot(reads, aes(x = Treatment, y = reads)) + 
+  geom_boxplot(aes(fill = Concentration)) + 
+  scale_fill_manual(values = color_vector) +
+  theme(axis.text = element_text(angle = 45, hjust = 1)) + 
+  ggtitle("Number of reads")
+plot3  
+
+```
+
+ggsave(filename = paste0(folder_path, "/Boxplot_Reads_Per_Concentration.png"), plot = plot3, width = 8, height = 6)
+
+# OTUs
+
+## OTUs numbers
+
+```{r}
+# Calculate the number of unique ASVs
+num_unique_ASVs <- ntaxa(ps_resume)
+write.csv(data.frame(Number_of_Unique_ASVs = num_unique_ASVs), paste0(folder_path, "/Number_of_Unique_ASVs.csv"))
+
+# Number of OTUs by sample
+otu_table <- otu_table(ps_resume)
+
+# Count the OTUs present in each sample (non-zero abundance)
+num_otus_per_sample <- apply(otu_table, 2, function(x) sum(x > 0))
+
+# Transform it into a data frame
+otus_per_sample_ps <- data.frame(Sample = names(num_otus_per_sample),
+                                 OTUs = num_otus_per_sample)
+
+# Print the new data frame
+print(otus_per_sample_ps)
+
+# Save the data frame to a file
+write.csv(otus_per_sample_ps, paste0(folder_path, "/OTUs_Per_Sample.csv"))
+
+```
+
+## Plot OTUS
+
+```{r}
+# Create a dataframe for the number of different OTUs per sample
+otus <- data.frame(OTUs = apply(otu_table(ps_resume), 2, function(x) sum(x > 0)))
+
+# Add a column with sample names
+otus$Sample <- rownames(otus)
+
+# Extract the metadata from the phyloseq object
+meta <- data.frame(sample_data(ps_resume))
+meta$Sample <- rownames(meta)
+
+# Join the OTUs dataframe with the metadata
+otus <- dplyr::left_join(otus, meta, by = "Sample")
+
+# View the resulting dataframe
+otus
+
+#plot reads
+# Plot 1: Barplot of OTUs by sample
+plot1 <- ggplot(otus, aes(x = Sample, y = OTUs)) + 
+  geom_bar(stat = "identity", aes(fill = Treatment)) +
+  scale_fill_manual(values = color_vector) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) + 
+  ggtitle("Number of OTUs")
+print(plot1)
+ggsave(filename = paste0(folder_path, "/Barplot_OTUs_Per_Sample.png"), plot = plot1, width = 8, height = 6)
+
+# Plot 2: Barplot of OTUs by orchard
+plot2 <- ggplot(otus, aes(x = Treatment, y = OTUs)) + 
+  geom_bar(stat = "identity", aes(fill = Timepoint)) +
+  scale_fill_manual(values = color_vector) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) + 
+  ggtitle("Number of OTUs")
+print(plot2)
+ggsave(filename = paste0(folder_path, "/Barplot_OTUs_Per_Treatment.png"), plot = plot2, width = 8, height = 6)
+
+# Plot 3: Boxplot of OTUs by orchard
+plot3 <- ggplot(otus, aes(x = Treatment, y = OTUs)) + 
+  geom_boxplot(aes(fill = Concentration)) + 
+  scale_fill_manual(values = color_vector) +
+  theme(axis.text = element_text(angle = 45, hjust = 1)) + 
+  ggtitle("Number of OTUs")
+print(plot3)
+ggsave(filename = paste0(folder_path, "/Boxplot_OTUs_Per_Treatment.png"), plot = plot3, width = 8, height = 6)
+```
+
+# Taxa numbers
+
+```{r}
+# Reads per Kingdom
+Reads_Per_Taxa <- table(tax_table(ps_resume)[,1])
+write.csv(as.data.frame(Reads_Per_Taxa), paste0(folder_path, "/1_Reads_Per_Kingdom.csv"))
+
+
+# Calculate the number of each unique Phylum [,2]
+ASVs_number <- table(tax_table(ps_resume)[,2], useNA = "ifany")
+write.csv(as.data.frame(ASVs_number), paste0(folder_path, "/2_ASVs_Number_Per_Phylum.csv"))
+
+# Calculate the number of unique taxa for each taxonomic rank
+Unique_Taxa_number <- apply(tax_table(ps_resume), 2, function(x) length(unique(x[!is.na(x)])))
+write.csv(data.frame(Unique_Taxa_number), paste0(folder_path, "/3_Unique_Taxa_Number_Per_Rank.csv"))
+
+# Number of identified ASVs per taxa
+Identified_Taxa_number <- colSums(!is.na(tax_table(ps_resume)))
+write.csv(data.frame(Identified_Taxa_number), paste0(folder_path, "/4_Identified_Taxa_Number.csv"))
+
+# % of identified taxa per taxonomic rank
+Percentage_Identified_Taxa <- apply(tax_table(ps_resume)[,1:7], 2, function(x) {1 - mean(is.na(x))})
+write.csv(data.frame(Percentage_Identified_Taxa), paste0(folder_path, "/5_Percentage_Identified_Taxa_Per_Rank.csv"))
+
+# Number of unidentified ASVs per taxa
+Unidentified_Taxa_number <- colSums(is.na(tax_table(ps_resume)))
+write.csv(data.frame(Unidentified_Taxa_number), paste0(folder_path, "/6_Unidentified_Taxa_Number.csv"))
+
+# Count the number of NA values per taxonomic rank
+NA_Count_Per_Taxa <- colSums(is.na(tax_table(ps_resume)))
+write.csv(data.frame(NA_Count_Per_Taxa), paste0(folder_path, "/7_NA_Count_Per_Taxa.csv"))
+
+```

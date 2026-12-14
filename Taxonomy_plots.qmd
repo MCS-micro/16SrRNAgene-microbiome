@@ -1,0 +1,1192 @@
+---
+title: "Taxonomy_barplots"
+format: html
+editor: visual
+---
+
+# Taxonomy_barplots
+
+## Install packages
+
+```{r}
+install.packages("ggplot2")
+BiocManager::install("phyloseq")
+BiocManager::install("microbiome")
+install.packages(dplyr)
+install.packages(RColorBrewer)
+install.packages("writexl")
+install.packages("patchwork")
+install.packages("gridExtra")
+install.packages("tidyr")
+
+```
+
+## Load packages
+
+```{r}
+library(ggplot2)
+library(phyloseq)
+library(microbiome)
+library(dplyr)
+library(RColorBrewer)
+library(writexl)
+library(patchwork)
+library(gridExtra)
+library(tidyr)
+```
+
+## Load data
+
+```{r}
+# load data in the working directory
+load("SYB_filtering.RData")
+```
+
+## Define my ps object
+
+```{r}
+ps_tax <-ps_subset_CT #change ps_subset_AT ps_subset_BT ps_subset_DT
+#change ps object
+```
+
+## Create a new folder_path
+
+```{r}
+#create a directory named "taxonomy_plots" in the current working directory:
+folder_path <- "taxonomy_plots"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+
+#create a directory named "taxonomy_plots" in the current working directory:
+folder_path <- "taxonomy_plots/control"
+  if (!dir.exists(folder_path)) {
+    dir.create(folder_path)
+    cat("Folder created successfully!\n")
+  } else {
+    cat("Folder already exists!\n")
+  }
+```
+
+## Create ASV Abundance tables with taxonomy
+
+```{r}
+# Absolute frequencies
+#save as dataframe
+otutable <- phyloseq::otu_table(ps_tax)
+taxtable <- phyloseq::tax_table(ps_tax)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+file_path <- file.path(folder_path, "absolute_frequencies.csv")
+write.csv(merged_otu_tax, file_path, row.names = FALSE)
+
+# Relative frequencies
+ps_tax_compositional <- microbiome::transform(ps_tax, "compositional")
+otutable_c <- phyloseq::otu_table(ps_tax_compositional)
+taxtable_c <- phyloseq::tax_table(ps_tax_compositional)
+merged_otu_tax_c <- merge(taxtable_c, otutable_c, by = "row.names")
+file_path <- file.path(folder_path, "relative_frequencies.csv")
+write.csv(merged_otu_tax_c, file_path, row.names = FALSE)
+```
+
+# FUNCTION
+
+## Aggregate taxa
+
+### Create folders for each taxa level
+
+```{r}
+create_taxa_folders <- function(taxa_levels) {
+  # Loop over each taxa level
+  for (taxa in taxa_levels) {
+    # Create a directory for each taxa level
+    taxa_folder_path <- file.path(folder_path, taxa)
+    if (!dir.exists(taxa_folder_path)) {
+      dir.create(taxa_folder_path)
+      cat(paste("Folder created successfully for", taxa, "!\n"))
+    } else {
+      cat(paste("Folder already exists for", taxa, "!\n"))
+    }
+  }
+}
+
+# Example usage
+# Define the taxa levels you are interested in
+taxa_levels <- c("Phylum", "Class", "Order", "Family", "Genus", "Species")
+
+# Call the function to create folders
+create_taxa_folders(taxa_levels)
+
+```
+
+### Agregate taxa and agregate rare taxa in "others"
+
+To carry this out we will use the microbiome function aggregate_rare(). The function has three main options:
+
+-   level =: Taxa level to aggregate table.
+-   detection =: Detection threshold (see below).
+-   prevalence =: Prevalence threshold (see below)
+
+The function will aggregate taxa to our specified level. Whilst doing this it will aggregate the rare taxa of that level to one group called "Other". Rare taxa are specified via the detection and prevalence thresholds. Any taxa with an abundance \>= to the detection threshold in a number of samples \>= to the prevalence threshold will be kept. The taxa which don't reach these thresholds will be classified as rare and aggregated into "Other".
+
+In the below example we are aggregating the rare taxa with our ASV relative abundance phyloseq object. Any phyla with a relative abundance \>= to 0.01 (detection) in at least 5% (5/100) of the samples will not be classified as rare
+
+#### Phylum
+
+```{r}
+#transform in relative abundance
+ps_Phylum <- microbiome::transform(ps_tax, transform = "compositional")
+
+#Aggregate rare phyla
+ps_Phylum <- microbiome::aggregate_rare(
+  ps_Phylum, level = "Phylum",
+  detection = 0.02, prevalence = 0/100 #soil - detection = 0.02, prevalence = 0/100, root - detection = 0.02, prevalence = 0/100, gut - detection = 0.02, prevalence = 0/100
+)
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Phylum)
+taxtable <- phyloseq::tax_table(ps_Phylum)
+sampledata <- phyloseq::sample_data(ps_Phylum)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Phylum, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Phylum/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+```
+
+#### Class
+
+```{r}
+#transform in relative abundance
+ps_Class <- microbiome::transform(ps_tax, transform = "compositional")
+
+#Aggregate rare class
+ps_Class <- microbiome::aggregate_rare(
+  ps_Class, level = "Class",
+  detection = 0.06, prevalence = 0/100 #soil - detection = 0.05, prevalence = 0/100, root - detection = 0.06, prevalence = 0/100, gut - detection = 0.06, prevalence = 0/100
+)
+
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Class)
+taxtable <- phyloseq::tax_table(ps_Class)
+sampledata <- phyloseq::sample_data(ps_Class)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Class, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Class/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+```
+
+#### Order
+
+```{r}
+#transform in relative abundance
+ps_Order <- microbiome::transform(ps_tax, transform = "compositional")
+
+#Aggregate rare order
+ps_Order <- microbiome::aggregate_rare(
+  ps_Order, level = "Order",
+  detection = 0.07, prevalence = 0/100 #soil - detection = 0.05, prevalence = 0/100, root - detection = 0.07, prevalence = 0/100, gut - detection = 0.07, prevalence = 0/100
+)
+
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Order)
+taxtable <- phyloseq::tax_table(ps_Order)
+sampledata <- phyloseq::sample_data(ps_Order)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Order, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Order/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+
+```
+
+#### Family
+
+```{r}
+#transform in relative abundance
+ps_Family <- microbiome::transform(ps_tax, transform = "compositional")
+
+#Aggregate rare family
+ps_Family <- microbiome::aggregate_rare(
+  ps_Family, level = "Family",
+  detection = 0.07, prevalence = 0/100 #soil - detection = 0.05, prevalence = 0/100, root - detection = 0.07, prevalence = 0/100, gut - detection = 0.07, prevalence = 0/100
+)
+
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Family)
+taxtable <- phyloseq::tax_table(ps_Family)
+sampledata <- phyloseq::sample_data(ps_Family)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Family, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Family/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+```
+
+#### Genus
+
+```{r}
+#transform in relative abundance
+ps_Genus <- microbiome::transform(ps_tax, transform = "compositional")
+
+#Aggregate rare genus
+ps_Genus <- microbiome::aggregate_rare(
+  ps_Genus, level = "Genus",
+  detection = 0.06, prevalence = 0/100 #soil - detection = 0.05, prevalence = 0/100, root - detection = 0.07, prevalence = 0/100, gut - detection = 0.06, prevalence = 0/100
+)
+
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Genus)
+taxtable <- phyloseq::tax_table(ps_Genus)
+sampledata <- phyloseq::sample_data(ps_Genus)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Genus, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Genus/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+```
+
+### Aggregate taxa and select TOP N (optional)
+
+```{r}
+#Select N (TOP_N)
+N <- 10
+
+#Phylum
+#Aggregate phyla
+ps_Phylum <- microbiome::aggregate_taxa(
+  ps_tax, level = "Phylum"
+)
+#select the TOP_N
+topN_Phylum <- names(sort(taxa_sums(ps_Phylum), decreasing=TRUE))[1:N]
+ps_Phylum <- prune_taxa(topN_Phylum, ps_Phylum)
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Phylum)
+taxtable <- phyloseq::tax_table(ps_Phylum)
+sampledata <- phyloseq::sample_data(ps_Phylum)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Phylum, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Phylum/absolute_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+#transform in relative abundance
+ps_Phylum <- microbiome::transform(ps_Phylum, transform = "compositional")
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Phylum)
+taxtable <- phyloseq::tax_table(ps_Phylum)
+sampledata <- phyloseq::sample_data(ps_Phylum)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Phylum, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Phylum/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+
+#Class
+#Aggregate phyla
+ps_Class <- microbiome::aggregate_taxa(
+  ps_tax, level = "Class"
+)
+#select the TOP_N
+topN_Class <- names(sort(taxa_sums(ps_Class), decreasing=TRUE))[1:N]
+ps_Class <- prune_taxa(topN_Class, ps_Class)
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Class)
+taxtable <- phyloseq::tax_table(ps_Class)
+sampledata <- phyloseq::sample_data(ps_Class)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Class, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Class/absolute_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+#transform in relative abundance
+ps_Class <- microbiome::transform(ps_Class, transform = "compositional")
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Class)
+taxtable <- phyloseq::tax_table(ps_Class)
+sampledata <- phyloseq::sample_data(ps_Class)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Class, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Class/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+
+#Order
+#Aggregate phyla
+ps_Order <- microbiome::aggregate_taxa(
+  ps_tax, level = "Order"
+)
+#select the TOP_N
+topN_Order <- names(sort(taxa_sums(ps_Order), decreasing=TRUE))[1:N]
+ps_Order <- prune_taxa(topN_Order, ps_Order)
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Order)
+taxtable <- phyloseq::tax_table(ps_Order)
+sampledata <- phyloseq::sample_data(ps_Order)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Order, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Order/absolute_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+#transform in relative abundance
+ps_Order <- microbiome::transform(ps_Order, transform = "compositional")
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Order)
+taxtable <- phyloseq::tax_table(ps_Order)
+sampledata <- phyloseq::sample_data(ps_Order)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Order, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Order/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+
+#Family
+#Aggregate phyla
+ps_Family <- microbiome::aggregate_taxa(
+  ps_tax, level = "Family"
+)
+#select the TOP_N
+topN_Family <- names(sort(taxa_sums(ps_Family), decreasing=TRUE))[1:N]
+ps_Family <- prune_taxa(topN_Family, ps_Family)
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Family)
+taxtable <- phyloseq::tax_table(ps_Family)
+sampledata <- phyloseq::sample_data(ps_Family)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Family, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Family/absolute_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+#transform in relative abundance
+ps_Family <- microbiome::transform(ps_Family, transform = "compositional")
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Family)
+taxtable <- phyloseq::tax_table(ps_Family)
+sampledata <- phyloseq::sample_data(ps_Family)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Family, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Family/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+
+#Genus
+#Aggregate phyla
+ps_Genus <- microbiome::aggregate_taxa(
+  ps_tax, level = "Genus"
+)
+#select the TOP_N
+topN_Genus <- names(sort(taxa_sums(ps_Genus), decreasing=TRUE))[1:N]
+ps_Genus <- prune_taxa(topN_Genus, ps_Genus)
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Genus)
+taxtable <- phyloseq::tax_table(ps_Genus)
+sampledata <- phyloseq::sample_data(ps_Genus)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Genus, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Genus/absolute_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+#transform in relative abundance
+ps_Genus <- microbiome::transform(ps_Genus, transform = "compositional")
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_Genus)
+taxtable <- phyloseq::tax_table(ps_Genus)
+sampledata <- phyloseq::sample_data(ps_Genus)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  select(-Row.names, -Genus, -unique)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "Genus/relative_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+```
+
+## Build plots
+
+### Function for plot
+
+```{r}
+#plot
+#plot_composition <- function(phyloseq_object, factor, taxa) {
+  
+  # Check if factor is "SAMPLE"
+  #if (factor == "SAMPLE") {
+    #plot <- phyloseq_object %>%
+     # microbiome::plot_composition(sample.sort = factor, average_by = NULL) + 
+      #scale_fill_brewer(taxa, palette = "Paired") + 
+      #scale_fill_viridis_d(option = "C", begin = 0.2, end = 0.9) +
+      #ggtitle(paste("TOP", taxa, " ", factor, sep = " ")) + 
+      #scale_y_continuous(labels = scales::percent_format(), limits = c(0, 1)) + 
+      #ylab("Relative Abundance")+
+      #theme_bw(base_size = 14) +
+      #theme(
+        #axis.text.x = element_text(angle = 45, hjust = 1),
+        #legend.position = "right",
+        #legend.title = element_blank(),
+        #plot.title = element_text(hjust = 0.5, face = "bold"),
+        ##panel.grid.minor = element_blank()
+      )
+  #} else {
+    #plot <- phyloseq_object %>%
+     # microbiome::plot_composition(sample.sort = factor, average_by = factor) + 
+      #scale_fill_brewer(taxa, palette = "Paired") + 
+     # scale_fill_viridis_d(option = "C", begin = 0.2, end = 0.9) +
+      #ggtitle(paste("TOP", taxa, " ", factor, sep = " ")) + 
+      #scale_y_continuous(labels = scales::percent_format(), limits = c(0, 1)) + 
+      #ylab("Relative Abundance") + 
+      #xlab(NULL)+
+      #theme_bw(base_size = 14) +
+      #theme(
+        #axis.text.x = element_text(angle = 45, hjust = 1),
+        #legend.position = "right",
+        #legend.title = element_blank(),
+        #plot.title = element_text(hjust = 0.5, face = "bold"),
+        #panel.grid.major = element_line(color = "grey85"),
+        #panel.grid.minor = element_blank()
+      )
+  }
+  
+  # Define the filename
+  #dir_name <- file.path(folder_path, taxa)
+  #file_name <- file.path(dir_name, paste0("plot1_", taxa, "_", factor, ".png"))
+#
+  # Save
+  #ggsave(filename = file_name, plot = plot)
+  
+  #return(plot)
+}
+
+##############
+
+library(scales) ;library(ggsci)
+
+plot_composition <- function(phyloseq_object, factor, taxa) {
+width <- ifelse(tolower(taxa) == "phylum", 10,
+                  ifelse(tolower(taxa) == "genus", 20, 12))
+  if (factor == "Timepoint") {
+  sample_data(phyloseq_object)$Timepoint <- factor(
+    sample_data(phyloseq_object)$Timepoint,
+    levels = c("0", "7", "14", "28")
+  )
+} 
+  if (factor == "SAMPLE") {
+  plot <- phyloseq_object %>%
+    microbiome::plot_composition(sample.sort = factor, average_by = NULL,
+                                 transform = "compositional") + 
+    ggsci::scale_fill_d3(palette = "category20") +  # color-blind friendly
+    ggtitle(paste("Top", taxa, "-", factor)) + 
+    scale_y_continuous(labels = percent_format(), limits = c(0, 1)) + 
+    ylab("Relative Abundance") +
+    xlab(NULL) +
+    theme_bw(base_size = 14) +
+    theme(
+      axis.text.x = element_text(angle = 360, hjust = 1),
+      legend.position = "right",
+      legend.title = element_blank(),
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      panel.grid.major = element_line(color = "grey85"),
+      panel.grid.minor = element_blank()
+    ) 
+
+} else {
+  plot <- phyloseq_object %>%
+    microbiome::plot_composition(sample.sort = factor, average_by = factor,
+                                 transform = "compositional") + 
+    ggsci::scale_fill_d3(palette = "category20") + 
+    ggtitle(paste("Top 10", taxa, "-", factor)) + 
+    scale_y_continuous(labels = percent_format(), limits = c(0, 1)) + 
+    ylab("Relative Abundance") +
+    xlab(NULL) +
+    theme_bw(base_size = 14) +
+    theme(
+      axis.text.x = element_text(angle = 360, hjust = 1),
+      legend.position = "right",
+      legend.title = element_blank(),
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      panel.grid.major = element_line(color = "grey85"),
+      panel.grid.minor = element_blank()
+    ) 
+  
+}
+dir_name <- file.path(folder_path, taxa)
+  file_name <- file.path(dir_name, paste0("plot1_", taxa, "_", factor, ".png"))
+
+  # Save
+  ggsave(filename = file_name, plot = plot, width = width, height = 6, dpi = 300)
+  
+  return(plot)
+}
+
+
+
+```
+
+### Loop to run function with all factors
+
+```{r}
+# Creat a vector list with factors
+metadata <- sample_data(ps_tax)
+
+factors_list <- colnames(metadata)
+factors_list
+#[1] "TREATMENT"     "SAMPLE"        "PONTOSCOLEX"   "BIOCHAR"       "ORGANICMATTER"
+#[6] "PLANT"  
+
+#select ps_Phylum or ps_phylum_top10
+# Loop through each factor in factors_list and run the function
+for (factor in factors_list) {
+  plot_composition(phyloseq_object = ps_Phylum, factor = factor, taxa = "Phylum")
+}
+
+#select ps_Class or ps_class_top10
+# Loop through each factor in factors_list and run the function
+for (factor in factors_list) {
+  plot_composition(phyloseq_object = ps_Class, factor = factor, taxa = "Class")
+}
+
+#select ps_Order or ps_order_top10
+# Loop through each factor in factors_list and run the function
+for (factor in factors_list) {
+  plot_composition(phyloseq_object = ps_Order, factor = factor, taxa = "Order")
+}
+
+#select ps_Family or ps_family_top10
+# Loop through each factor in factors_list and run the function
+for (factor in factors_list) {
+  plot_composition(phyloseq_object = ps_Family, factor = factor, taxa = "Family")
+}
+
+#select ps_Genus or ps_genus_top10
+# Loop through each factor in factors_list and run the function
+for (factor in factors_list) {
+  plot_composition(phyloseq_object = ps_Genus, factor = factor, taxa = "Genus")
+}
+```
+
+#MANUAL ##FOR BLANK - PHYLUM AND GENUS
+
+```{r}
+
+library(microbiome)
+library(phyloseq)
+library(ggplot2)
+library(scales)
+library(ggsci)
+
+plot_composition <- function(phyloseq_object, factor, taxa, folder_path) {
+  # Set fixed width by taxa level
+  width <- ifelse(tolower(taxa) == "phylum", 10,
+                  ifelse(tolower(taxa) == "genus", 20, 12))
+  
+  # If Timepoint, set factor levels explicitly
+  if (factor == "Timepoint") {
+    sample_data(phyloseq_object)$Timepoint <- factor(
+      sample_data(phyloseq_object)$Timepoint,
+      levels = c("0", "7", "14", "28")
+    )
+  } 
+  
+  # Convert factor to factor class explicitly if not already
+  sample_data(phyloseq_object)[[factor]] <- as.factor(sample_data(phyloseq_object)[[factor]])
+  
+  # Build plot depending on factor
+  if (factor == "SAMPLE") {
+    plot <- phyloseq_object %>%
+      microbiome::plot_composition(sample.sort = factor, average_by = NULL,
+                                   transform = "compositional") + 
+      ggsci::scale_fill_d3(palette = "category20") +  # color-blind friendly
+      ggtitle(paste("Top", taxa, "-", factor)) + 
+      scale_y_continuous(labels = percent_format(), limits = c(0, 1)) + 
+      ylab("Relative Abundance") +
+      xlab(NULL) +
+      theme_bw(base_size = 14) +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "right",
+        legend.title = element_blank(),
+        plot.title = element_text(hjust = 0.5, face = "bold"),
+        panel.grid.major = element_line(color = "grey85"),
+        panel.grid.minor = element_blank()
+      ) 
+  } else {
+    plot <- phyloseq_object %>%
+      microbiome::plot_composition(sample.sort = factor, average_by = factor,
+                                   transform = "compositional") + 
+      ggsci::scale_fill_d3(palette = "category20") + 
+      ggtitle(paste("Top 10", taxa, "-", factor)) + 
+      scale_y_continuous(labels = percent_format(), limits = c(0, 1)) + 
+      ylab("Relative Abundance") +
+      xlab(NULL) +
+      theme_bw(base_size = 14) +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "right",
+        legend.title = element_blank(),
+        plot.title = element_text(hjust = 0.5, face = "bold"),
+        panel.grid.major = element_line(color = "grey85"),
+        panel.grid.minor = element_blank()
+      ) 
+  }
+  
+  # Create output directory if it doesn't exist
+  dir_name <- file.path(folder_path, taxa)
+  if (!dir.exists(dir_name)) dir.create(dir_name, recursive = TRUE)
+  
+  file_name <- file.path(dir_name, paste0("plot1_", taxa, "_", factor, ".png"))
+  
+  # Save plot with defined width and height
+  ggsave(filename = file_name, plot = plot, width = width, height = 6, dpi = 300)
+  
+  return(plot)
+}
+
+
+ps_genus <- tax_glom(ps_tax, taxrank = "Genus")
+
+plot_composition <- function(phyloseq_object, factor, taxa, folder_path) {
+  # Set fixed width by taxa level
+  width <- ifelse(tolower(taxa) == "phylum", 10,
+                  ifelse(tolower(taxa) == "genus", 20, 12))
+  
+  # If Timepoint, set factor levels explicitly
+  if (factor == "Timepoint") {
+    sample_data(phyloseq_object)$Timepoint <- factor(
+      sample_data(phyloseq_object)$Timepoint,
+      levels = c("0", "7", "14", "28")
+    )
+  } 
+  
+  # Convert factor to factor class explicitly if not already
+  sample_data(phyloseq_object)[[factor]] <- as.factor(sample_data(phyloseq_object)[[factor]])
+  
+  # Build plot depending on factor
+  if (factor == "SAMPLE") {
+    plot <- phyloseq_object %>%
+      microbiome::plot_composition(sample.sort = factor, average_by = NULL,
+                                   transform = "compositional") + 
+      ggsci::scale_fill_d3(palette = "category20") +  # color-blind friendly
+      ggtitle(paste("Top", taxa, "-", factor)) + 
+      scale_y_continuous(labels = percent_format(), limits = c(0, 1)) + 
+      ylab("Relative Abundance") +
+      xlab(NULL) +
+      theme_bw(base_size = 14) +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "right",
+        legend.title = element_blank(),
+        plot.title = element_text(hjust = 0.5, face = "bold"),
+        panel.grid.major = element_line(color = "grey85"),
+        panel.grid.minor = element_blank()
+      ) 
+  } else {
+    plot <- phyloseq_object %>%
+      microbiome::plot_composition(sample.sort = factor, average_by = factor,
+                                   transform = "compositional") + 
+      ggsci::scale_fill_d3(palette = "category20") + 
+      ggtitle(paste("Top 10", taxa, "-", factor)) + 
+      scale_y_continuous(labels = percent_format(), limits = c(0, 1)) + 
+      ylab("Relative Abundance") +
+      xlab(NULL) +
+      theme_bw(base_size = 14) +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "right",
+        legend.title = element_blank(),
+        plot.title = element_text(hjust = 0.5, face = "bold"),
+        panel.grid.major = element_line(color = "grey85"),
+        panel.grid.minor = element_blank()
+      ) 
+  }
+  
+  # Create output directory if it doesn't exist
+  dir_name <- file.path(folder_path, taxa)
+  if (!dir.exists(dir_name)) dir.create(dir_name, recursive = TRUE)
+  
+  file_name <- file.path(dir_name, paste0("plot1_", taxa, "_", factor, ".png"))
+  
+  # Save plot with defined width and height
+  ggsave(filename = file_name, plot = plot, width = width, height = 6, dpi = 300)
+  
+  return(plot)
+}
+# 3. Call function explicitly with ps_genus or ps_tax
+plot_composition(phyloseq_object = ps_genus, factor = "Treatment", taxa = "Genus", folder_path = "./plots")
+plot_composition(phyloseq_object = ps_tax, factor = "Treatment", taxa = "Phylum", folder_path = "./plots")
+
+
+
+
+
+
+
+
+
+
+```
+
+## Subset by factor/treatment
+
+```{r}
+# Check factors and levels
+metadata_factors <- sample_data(ps_tax)
+
+factors_list <- colnames(metadata_factors)
+factors_list
+#[1] "TREATMENT"     "SAMPLE"        "PONTOSCOLEX"   "BIOCHAR"       "ORGANICMATTER"
+#[6] "PLANT" 
+levels_list <- levels(metadata_factors$TREATMENT)
+levels_list
+#  [1] "BMR"     "BR"      "MR"      "PBMR"    "PBR"     "PMR"     "PR"      "Ps.Plt"  "Soil"    "Ss.PltR"
+
+# subset according to objective
+
+#ps_subset <- subset_samples(ps_tax,PONTOSCOLEX == "Presence" & PLANT == "Presence")
+#ps_subset <- subset_samples(ps_tax, TREATMENT %in% c("PR", "PBR", "PMR", "PBMR")) # include only these levels
+ps_subset <- subset_samples(ps_tax, !TREATMENT %in% c("PR", "PBR", "PMR", "PBMR")) #exclude these levels
+
+# Confirm factors and levels
+metadata_factors <- sample_data(ps_subset)
+factors_list <- colnames(metadata_factors)
+factors_list
+levels_list <- levels(metadata_factors$TREATMENT)
+levels_list
+
+# use if no subset
+ps_subset <- ps_tax
+```
+
+## Agregate taxa and agregate rare taxa in "others"
+
+```{r}
+taxa <- "Phylum"
+#transform in relative abundance
+ps_aggregate <- microbiome::transform(ps_subset, transform = "compositional")
+#Aggregate rare
+ps_aggregate <- microbiome::aggregate_rare(
+  ps_aggregate, level = taxa,
+  detection = 0.01, prevalence = 0/100 
+)
+## SOIL
+# phylum = detection = 0.02, prevalence = 0/100 - 12 colors
+# family = detection = 0.03, prevalence = 0/100 - 17 colors
+# genus - detection = 0.03, prevalence = 0/100 - 15 colors
+
+## ROOT
+# phylum = detection = 0.02, prevalence = 0/100 - 12 colors
+# family = detection = 0.045, prevalence = 0/100 - 20 colors
+# genus = detection = 0.045, prevalence = 0/100 - 20 colors
+
+##GUT
+# family = detection = 0.02, prevalence = 0/100 
+# genus = detection = 0.02, prevalence = 0/100 - 20 colors
+
+```
+
+### Save as dataframe
+
+```{r}
+otutable <- phyloseq::otu_table(ps_aggregate)
+taxtable <- phyloseq::tax_table(ps_aggregate)
+sampledata <- phyloseq::sample_data(ps_aggregate)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  dplyr::select(-Row.names)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "taxa_relative_frequencies_phylum_treatments.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+```
+
+## Agregate taxa and select TOP N - ALTERNATIVE
+
+```{r}
+taxa <- "Phylum"
+#Aggregate
+ps_aggregate <- microbiome::aggregate_taxa(
+  ps_subset, level = "Phylum"
+)
+#Select N (TOP_N)
+N <- 10
+#select the TOP_N
+topN_taxa <- names(sort(taxa_sums(ps_aggregate), decreasing=TRUE))[1:N]
+ps_aggregate <- prune_taxa(topN_taxa, ps_aggregate)
+
+```
+
+### Save as a dataframe
+
+```{r}
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_aggregate)
+taxtable <- phyloseq::tax_table(ps_aggregate)
+sampledata <- phyloseq::sample_data(ps_aggregate)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  dplyr::select(-Row.names)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "taxa_absolute_frequencies.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+#transform in relative abundance
+ps_aggregate <- microbiome::transform(ps_aggregate, transform = "compositional")
+  #save as dataframe
+otutable <- phyloseq::otu_table(ps_aggregate)
+taxtable <- phyloseq::tax_table(ps_aggregate)
+sampledata <- phyloseq::sample_data(ps_aggregate)
+merged_otu_tax <- merge(taxtable, otutable, by = "row.names")
+rownames(merged_otu_tax) <- merged_otu_tax$Row.names
+merged_otu_tax <- merged_otu_tax %>%
+  dplyr::select(-Row.names)
+merged_otu_tax <- t(merged_otu_tax)
+merged_otu_tax_sam <- merge(merged_otu_tax, sampledata, by = "row.names")
+file_path <- file.path(folder_path, "taxa_relative_frequencies_treatment.csv")
+write.csv(merged_otu_tax_sam, file_path, row.names = FALSE)
+```
+
+## Plot
+
+```{r}
+#If sort needed
+# Step 1: Extract the SAMPLE factor from the sample_data
+sample_data_df <- as.data.frame(sample_data(ps_subset))
+sample_levels <- levels(sample_data_df$TREATMENT)
+print(sample_levels)
+# [1] "BMR"     "BR"      "MR"      "PBMR"    "PBR"     "PMR"     "PR"      "Ps.Plt"  "Soil"    "Ss.PltR"
+#"BMR"  "BR"   "MR"   "PBMR" "PBR"  "PMR"  "PR"   "SR" 
+#[1] "PBMR"   "PBR"    "PMR"    "PR"     "Ps.plt"
+
+new_order <- c("Ps.plt", "PR", "PBR", "PMR", "PBMR") #"SR", "PR", "BR", "MR", "PBR", "PMR", "BMR", "PBMR"
+
+# Reorder the levels of the TREATMENT factor
+sample_data_df$TREATMENT <- factor(sample_data_df$TREATMENT, levels = new_order)
+
+# Update the sample data in the phyloseq object
+sample_data(ps_aggregate) <- sample_data(sample_data_df)
+
+#choose the number of colors
+palette_12 <- "Paired"  # scale_fill_brewer ("Family", palette = palette_12)
+palette_20 <- colorRampPalette(brewer.pal(12, "Paired"))(20)
+palette_25 <- colorRampPalette(brewer.pal(12, "Set3"))(25)  # scale_fill_manual ("Family", values = palette_20)
+palette_30 <- colorRampPalette(brewer.pal(11, "Spectral"))(30)  # Use scale_fill_manual for custom color palettes
+palette_50 <- colorRampPalette(brewer.pal(8, "Dark2"))(50)  # Use scale_fill_manual for custom color palettes
+
+#plot1 - phylum
+plot1 <- ps_aggregate %>%
+  microbiome::plot_composition(sample.sort = "TREATMENT", average_by = "TREATMENT") + # average_by = "TREATMENT" or group_by = "PONTOSCOLEX"
+  scale_fill_brewer ("Phylum", palette = palette_12) +  # Use a color palette for the fill
+  ggtitle("TOP Phylum Gut") + 
+  ylab("Relative Abundance (%)") +  # Label for y-axis
+  xlab("Samples") +  # Label for x-axis
+  scale_y_continuous(labels = scales::percent_format(scale = 100)) +  # Change the scale to 100
+  theme(
+    panel.background = element_rect(fill = "white", colour = "white"),  # Make panel background white
+    plot.background = element_rect(fill = "white", colour = "white"),   # Make plot background white
+    panel.grid = element_blank(),  # Remove grid lines
+    axis.ticks.x = element_blank(),  # Remove x-axis ticks
+    axis.text.x = element_text(margin = margin(t = 2)),  # Adjust the distance between x-axis labels and bars (reduce margin)
+    axis.title.x = element_text(margin = margin(t = 10))  # Adjust space between the x-axis title and labels
+  )
+
+# Display the plot
+print(plot1)
+
+
+# if to many taxas
+plot1 <- ps_aggregate %>%
+  microbiome::plot_composition(sample.sort = "TREATMENT", group_by = "TREATMENT") + # average_by = "TREATMENT" or group_by = "PONTOSCOLEX"
+  scale_fill_manual("Family", values = palette_20) +  # Use custom color palette
+  ggtitle("TOP Family Gut") + 
+  ylab("Relative Abundance (%)") +  # Label for y-axis
+  xlab("Sample") +  # Label for x-axis
+  scale_y_continuous(labels = scales::percent_format(scale = 100)) +  # Change the scale to 100
+  theme(
+    panel.background = element_rect(fill = "white", colour = "white"),  # Make panel background white
+    plot.background = element_rect(fill = "white", colour = "white"),   # Make plot background white
+    panel.grid = element_blank(),  # Remove grid lines
+    axis.ticks.x = element_blank(),  # Remove x-axis ticks
+    axis.text.x = element_text(margin = margin(t = 2)),  # Adjust the distance between x-axis labels and bars
+    axis.title.x = element_text(margin = margin(t = 10)),  # Adjust space between the x-axis title and labels
+    legend.position = "right",  # Legend on the right side
+    legend.text = element_text(size = 8)  # Adjust legend text size
+  ) +
+  guides(fill = guide_legend(ncol = 2))  # Arrange legend in 2 columns
+
+# Display the plot
+print(plot1)
+
+# Save the plot to the new directory with specified width, height, and dpi
+ggsave(
+  filename = file.path(folder_path, "TOP_Phylum_treatments.png"), 
+  plot = plot1, 
+  width = 10, 
+  height = 6, 
+  units = "in", 
+  dpi = 300
+)
+
+```
+
+# EXTRACT TAXA NUMBERS
+
+### Define ps_object
+
+```{r}
+ps_numbers <- ps_aggregate
+#ps_subset <- subset_samples(ps_tax,PONTOSCOLEX == "Absence") #& PLANT == "Presence"
+#ps_numbers <- ps_subset
+
+#ps_numbers <- ps_tax
+
+```
+
+### List Phylum
+
+```{r}
+#list the phylum
+tax_table_all <- tax_table(ps_numbers)
+# List all unique phyla
+unique_phyla <- unique(tax_table_all[, "Phylum"])
+# Print the unique phyla
+print(unique_phyla)
+```
+
+### Calculate the relative abundance of top10 phylum
+
+```{r}
+# Aggregate the data at the Phylum level
+ps_phylum <- tax_glom(ps_numbers, "Phylum")
+
+# Extract the genus-level OTU table
+otu_table_phylum <- as.data.frame(t(otu_table(ps_phylum)))
+
+# Extract the taxonomic table again to match the phylum
+tax_table_phylum <- as.data.frame(tax_table(ps_phylum))
+
+# Sum the abundances for each phylum
+phylum_abundance <- apply(otu_table_phylum, 2, sum)
+
+# Calculate the total abundance
+total_abundance <- sum(phylum_abundance)
+
+# Calculate the relative abundance for each phylum
+relative_abundance <- phylum_abundance / total_abundance
+
+# Combine the phylum names and their relative abundances into a data frame
+relative_abundance_df <- data.frame(
+  Phylum = tax_table_phylum$Phylum,
+  RelativeAbundance = relative_abundance
+)
+
+#write.csv(relative_abundance_df, file = "taxonomy_plots/soil/relative_abundance_df.csv", row.names = FALSE)
+
+# Order the data frame by relative abundance in descending order
+relative_abundance_df <- relative_abundance_df[order(-relative_abundance_df$RelativeAbundance), ]
+
+# Extract the top 5 phylum based on relative abundance
+top_10_phylum <- head(relative_abundance_df, 10)
+
+# Print the top 5 phylum with their relative abundances
+print(top_10_phylum)
+
+```
+
+### Calculate the relative abundance of top10 families
+
+```{r}
+# Aggregate the data at the genus level
+ps_family <- tax_glom(ps_numbers, "Family")
+
+# Extract the genus-level OTU table
+otu_table_family <- as.data.frame(t(otu_table(ps_family)))
+
+# Extract the taxonomic table again to match the phylum
+tax_table_family <- as.data.frame(tax_table(ps_family))
+
+# Sum the abundances for each phylum
+phylum_abundance <- apply(otu_table_family, 2, sum)
+
+# Calculate the total abundance
+total_abundance <- sum(phylum_abundance)
+
+# Calculate the relative abundance for each phylum
+relative_abundance <- phylum_abundance / total_abundance
+
+# Combine the phylum names and their relative abundances into a data frame
+relative_abundance_df <- data.frame(
+  Family = tax_table_family$Family,
+  RelativeAbundance = relative_abundance
+)
+
+#write.csv(relative_abundance_df, file = "taxonomy_plots/soil/relative_abundance_df.csv", row.names = FALSE)
+
+# Order the data frame by relative abundance in descending order
+relative_abundance_df <- relative_abundance_df[order(-relative_abundance_df$RelativeAbundance), ]
+
+# Extract the top 5 phylum based on relative abundance
+top_10_family <- head(relative_abundance_df, 10)
+
+# Print the top 5 phylum with their relative abundances
+print(top_10_family)
+
+```
+
+### Calculate the relative abundance of top 15 genus
+
+```{r}
+# Aggregate the data at the genus level
+ps_genus <- tax_glom(ps_numbers, "Genus")
+
+# Extract the genus-level OTU table
+otu_table_genus <- as.data.frame(t(otu_table(ps_genus)))
+
+# Extract the taxonomic table again to match the genus
+tax_table_genus <- as.data.frame(tax_table(ps_genus))
+
+# Sum the abundances for each genus
+genus_abundance <- apply(otu_table_genus, 2, sum)
+
+# Calculate the total abundance
+total_abundance <- sum(genus_abundance)
+
+# Calculate the relative abundance for each genus
+relative_abundance <- genus_abundance / total_abundance
+
+# Combine the genus names and their relative abundances into a data frame
+relative_abundance_df <- data.frame(
+  Genus = tax_table_genus$Genus,
+  RelativeAbundance = relative_abundance
+)
+
+# Remove rows where Genus is "uncultured"
+relative_abundance_df <- relative_abundance_df[relative_abundance_df$Genus != "uncultured", ]
+#write.csv(relative_abundance_df, file = "taxonomy_plots/soil/relative_abundance_df.csv", row.names = FALSE)
+
+# Order the data frame by relative abundance in descending order
+relative_abundance_df <- relative_abundance_df[order(-relative_abundance_df$RelativeAbundance), ]
+
+# Extract the top 15 genus based on relative abundance
+top_15_genus <- head(relative_abundance_df, 15)
+
+# Print the top 5 genus with their relative abundances
+print(top_15_genus)
+
+```
+
+## Calculate number of genus/phylum
+
+### Select phylum
+
+```{r}
+#select phylum: e.g.Proteobacteria
+phylum <- "Chloroflexi"
+
+```
+
+### Extract number of genus by phylum
+
+```{r}
+# Subset the ps object to include only the specified phylum 
+ps_selected_phylum <- subset_taxa(ps_numbers, Phylum == phylum)
+
+# Extract the taxonomic table from the subset
+tax_table_phylum<- as.data.frame(tax_table(ps_selected_phylum))
+
+# Exclude unidentified genera (NA or "unclassified")
+identified_tax_table_phylum <- tax_table_phylum[!is.na(tax_table_phylum[, "Genus"]) & tax_table_phylum[, "Genus"] != "unclassified", ]
+
+# Count the number of unique genera within the specified phylum
+num_genera_per_phylum <- length(unique(identified_tax_table_phylum[, "Genus"]))
+
+# Print the number of unique genera
+cat("Number of unique identified genera in Phylum:", num_genera_per_phylum, "\n")
+
+```
+
+### Calculate the relative abundance of top5 genus
+
+```{r}
+#confirm selected phylum: e.g.Proteobacteria
+# Aggregate the data at the genus level
+ps_genus <- tax_glom(ps_selected_phylum, "Genus")
+
+# Extract the genus-level OTU table
+otu_table_genus <- as.data.frame(t(otu_table(ps_genus)))
+
+# Extract the taxonomic table again to match the genera
+tax_table_genus <- as.data.frame(tax_table(ps_genus))
+
+# Sum the abundances for each genus
+genus_abundance <- apply(otu_table_genus, 2, sum)
+
+# Calculate the total abundance
+total_abundance <- sum(genus_abundance)
+
+# Calculate the relative abundance for each genus
+relative_abundance <- genus_abundance / total_abundance
+
+# Combine the genus names and their relative abundances into a data frame
+relative_abundance_df <- data.frame(
+  Genus = tax_table_genus$Genus,
+  RelativeAbundance = relative_abundance
+)
+
+# Remove rows where Genus is "uncultured"
+relative_abundance_df <- relative_abundance_df[relative_abundance_df$Genus != "uncultured", ]
+
+#write.csv(relative_abundance_df, file = "taxonomy_plots/soil/relative_abundance_df.csv", row.names = FALSE)
+
+# Order the data frame by relative abundance in descending order
+relative_abundance_df <- relative_abundance_df[order(-relative_abundance_df$RelativeAbundance), ]
+
+# Extract the top 5 genera based on relative abundance
+top_5_genera <- head(relative_abundance_df, 5)
+
+# Print the top 5 genera with their relative abundances
+print(top_5_genera)
+```

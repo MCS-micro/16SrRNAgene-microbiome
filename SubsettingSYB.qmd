@@ -1,0 +1,238 @@
+---
+title: "Subsetting"
+format: html
+editor: visual
+---
+
+# Subsetting
+
+# Check factors and levels
+
+```{r}
+#Check factors
+#print(column_names)
+#"Plot"               "Location"           "Canopy.NonNoCanopy" "Net"               
+#"Mixture"            "Effect"             "Treatment"          "Sampling.campaign"  
+
+#Check levels
+#levels(sample_data(ps_rare)$Timepoint)
+#"F01_pR"   "F06_1mGF" "F06_2mGF" "F07_mGF"  "No" 
+
+#levels(sample_data(ps_rare)$Concentration)
+#"Murteira (Alcobaça)"        "No"                        
+#"Quinta Nova (Alcobaça)"     "VermelhaNoPainho (Cadaval)"
+
+#levels(sample_data(ps_rare)$Treatment)
+#[1] "Canopy" "Line"   "No"    
+
+#levels(sample_data(ps_rare)$Replicate)
+#"Black"  "Gray"   "No"     "No_net" "Red"    "White"  "Yellow"
+
+
+```
+
+# Subset
+
+```{r}
+
+ps_blank #subset - just blanks
+ps_qiime2_nob #subset of everything excep blanks
+#USE THE FILTERED ONES
+```
+
+###ALPHA-DIV
+
+```{r}
+# subset Control and Control-Soil
+ps_subset_C <- subset_samples(ps_deseq_A, 
+                              Treatment %in% c("Control", "Control-Soil") & 
+                              Timepoint == "0")
+ps_subset_C <- prune_taxa(taxa_sums(ps_subset_C) > 0, ps_subset_C)
+ps_subset_C
+
+# subset ATMAC-C16 + Control
+ps_subset_A <- subset_samples(ps_deseq_A, Treatment %in% c("Control", "ATMAC-C16") & Timepoint %in% c("7", "14", "28"))
+ps_subset_A <- prune_taxa(taxa_sums(ps_subset_A) > 0, ps_subset_A)
+ps_subset_A
+
+
+# subset BAC-C12 + Control
+ps_subset_B <- subset_samples(ps_deseq_A, Treatment %in% c("Control", "BAC-C12") & Timepoint %in% c("7", "14", "28"))
+ps_subset_B <- prune_taxa(taxa_sums(ps_subset_B) > 0, ps_subset_B)
+ps_subset_B
+
+
+# subset DDAC-C10 + Control
+ps_subset_D <- subset_samples(ps_deseq_A, Treatment %in% c("Control", "DDAC-C10") & Timepoint %in% c("7", "14", "28"))
+ps_subset_D <- prune_taxa(taxa_sums(ps_subset_D) > 0, ps_subset_D)
+ps_subset_D
+```
+
+###BETA-DIV subsets
+
+```{r}
+# subset Control and Control-Soil
+ps_subset_CB <- subset_samples(ps_deseq_B, 
+                              Treatment %in% c("Control", "Control-Soil") & 
+                              Timepoint == "0")
+ps_subset_CB <- prune_taxa(taxa_sums(ps_subset_CB) > 0, ps_subset_CB)
+ps_subset_CB
+
+# subset ATMAC-C16 + Control
+ps_subset_AB <- subset_samples(ps_deseq_B, Treatment %in% c("Control", "ATMAC-C16") & Timepoint %in% c("7", "14", "28"))
+ps_subsetAB <- prune_taxa(taxa_sums(ps_subset_AB) > 0, ps_subset_AB)
+ps_subset_AB
+
+
+# subset BAC-C12 + Control
+ps_subset_BB <- subset_samples(ps_deseq_B, Treatment %in% c("Control", "BAC-C12") & Timepoint %in% c("7", "14", "28"))
+ps_subset_BB <- prune_taxa(taxa_sums(ps_subset_BB) > 0, ps_subset_BB)
+ps_subset_BB
+
+
+# subset DDAC-C10 + Control
+ps_subset_DB <- subset_samples(ps_deseq_B, Treatment %in% c("Control", "DDAC-C10") & Timepoint %in% c("7", "14", "28"))
+ps_subset_DB <- prune_taxa(taxa_sums(ps_subset_DB) > 0, ps_subset_DB)
+ps_subset_DB
+
+##for taxonomy subsets of non-normalized
+# subset Control and Control-Soil
+ps_subset_CT <- subset_samples(ps_deseq_A, 
+                              Treatment %in% c("Control"))
+                        
+ps_subset_CT <- prune_taxa(taxa_sums(ps_subset_CT) > 0, ps_subset_CT)
+ps_subset_CT
+
+ps_subset_CTS <- subset_samples(ps_deseq_A, 
+                              Treatment %in% c("Control-Soil")) 
+                            
+ps_subset_CTS <- prune_taxa(taxa_sums(ps_subset_CTS) > 0, ps_subset_CTS)
+ps_subset_CTS
+# subset ATMAC-C16 + Control
+ps_subset_AT <- subset_samples(ps_deseq_A, Treatment %in% c("ATMAC-C16"))
+ps_subset_AT <- prune_taxa(taxa_sums(ps_subset_AT) > 0, ps_subset_AT)
+ps_subset_AT
+
+
+# subset BAC-C12 + Control
+ps_subset_BT <- subset_samples(ps_deseq_A, Treatment %in% c("BAC-C12"))
+ps_subset_BT <- prune_taxa(taxa_sums(ps_subset_BT) > 0, ps_subset_BT)
+ps_subset_BT
+
+
+# subset DDAC-C10 + Control
+ps_subset_DT <- subset_samples(ps_deseq_A, Treatment %in% c("DDAC-C10"))
+ps_subset_DT <- prune_taxa(taxa_sums(ps_subset_DT) > 0, ps_subset_DT)
+ps_subset_DT
+
+
+
+#####beta dive subsets
+
+# subset Control and Control-Soil
+ps_subset_CB <- subset_samples(ps_deseq_B, 
+                              Treatment %in% c("Control", "Control-Soil") & 
+                              Timepoint == "0")
+ps_subset_CB <- prune_taxa(taxa_sums(ps_subset_CB) > 0, ps_subset_CB)
+ps_subset_CB
+
+# subset ATMAC-C16 + Control
+ps_subset_AB <- subset_samples(ps_deseq_B, Treatment %in% c("Control", "ATMAC-C16") & Timepoint %in% c("7", "14", "28"))
+ps_subsetAB <- prune_taxa(taxa_sums(ps_subset_AB) > 0, ps_subset_AB)
+ps_subset_AB
+
+
+# subset BAC-C12 + Control
+ps_subset_BB <- subset_samples(ps_deseq_B, Treatment %in% c("Control", "BAC-C12") & Timepoint %in% c("7", "14", "28"))
+ps_subset_BB <- prune_taxa(taxa_sums(ps_subset_BB) > 0, ps_subset_BB)
+ps_subset_BB
+
+
+# subset DDAC-C10 + Control
+ps_subset_DB <- subset_samples(ps_deseq_B, Treatment %in% c("Control", "DDAC-C10") & Timepoint %in% c("7", "14", "28"))
+ps_subset_DB <- prune_taxa(taxa_sums(ps_subset_DB) > 0, ps_subset_DB)
+ps_subset_DB
+```
+
+###Deseq2
+
+```{r}
+ps_subset_CTDeseq <- subset_samples(ps_taxa_alpha, 
+                              Treatment %in% c("Control"))
+                        
+ps_subset_CTDeseq <- prune_taxa(taxa_sums(ps_subset_CTDeseq) > 0, ps_subset_CTDeseq)
+ps_subset_CTDeseq
+
+# subset ATMAC-C16 + Control
+ps_subset_ATDeseq <- subset_samples(ps_taxa_alpha , Treatment %in% c("Control","ATMAC-C16"))
+ps_subset_ATDeseq <- prune_taxa(taxa_sums(ps_subset_ATDeseq) > 0, ps_subset_ATDeseq)
+ps_subset_ATDeseq
+
+
+# subset BAC-C12 + Control
+ps_subset_BTDeseq <- subset_samples(ps_taxa_alpha, Treatment %in% c("Control", "BAC-C12"))
+ps_subset_BTDeseq <- prune_taxa(taxa_sums(ps_subset_BTDeseq) > 0, ps_subset_BTDeseq)
+ps_subset_BTDeseq
+
+
+# subset DDAC-C10 + Control
+ps_subset_DTDeseq <- subset_samples(ps_taxa_alpha, Treatment %in% c("Control","DDAC-C10"))
+ps_subset_DTDeseq <- prune_taxa(taxa_sums(ps_subset_DTDeseq) > 0, ps_subset_DTDeseq)
+ps_subset_DTDeseq
+```
+
+###ATMAC 100
+
+```{r}
+ps_subset_100 <- subset_samples(ps_deseq_A, 
+                                Concentration == "100" & 
+                                Treatment %in% c("Control", "ATMAC-C16") & 
+                                Timepoint %in% c("7", "14", "28"))
+ps_subset_100 <- prune_taxa(taxa_sums(ps_subset_100) > 0, ps_subset_100)
+ps_subset_100
+
+ps_subset_100 <- subset_samples(ps_deseq_A, 
+                                Treatment == "ATMAC-C16" & 
+                                Concentration == "100" & 
+                                Timepoint %in% c("7", "14", "28"))
+
+ps_subset_100 <- prune_taxa(taxa_sums(ps_subset_100) > 0, ps_subset_100)
+
+ps_subset_100
+
+ps_subset_100b <- subset_samples(ps_deseq_B, 
+                                Treatment == "ATMAC-C16" & 
+                                Concentration == "100" & 
+                                Timepoint %in% c("7", "14", "28"))
+
+ps_subset_100b<- prune_taxa(taxa_sums(ps_subset_100b) > 0, ps_subset_100b)
+
+ps_subset_100b
+
+
+ps_subset_101 <- subset_samples(ps_deseq_A, 
+                                (Treatment == "Control" | 
+                                (Treatment == "ATMAC-C16" & Concentration == "100")) & 
+                                Timepoint %in% c("28"))
+
+ps_subset_100_28 <- subset_samples(ps_deseq_A, 
+                                   Treatment == "ATMAC-C16" & 
+                                   Concentration == "100" & 
+                                   Timepoint == "28")
+
+ps_subset_100_28 <- prune_taxa(taxa_sums(ps_subset_100_28) > 0, ps_subset_100_28)
+
+ps_subset_100_28
+
+
+```
+
+## Data saving check point
+
+```{r}
+## save full env and workspace and load back
+# save
+save.image(file='deseqnorm.RData')
+# load
+load()
+```
